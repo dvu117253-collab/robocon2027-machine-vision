@@ -761,7 +761,7 @@ class Vision:
                     v = sorted(c.vote.items(), key=lambda a: -a[1])
                     c.red = v[0][0] if v[0][1] >= 3 and (len(v) < 2 or v[0][1] >= 2 * v[1][1]) else None
                     c.t_col = t
-                    mark(Q, (120, 255, 120), 'Sky do->%s%s' % ('+-'[sum(w) < 0], 'xy'[w[0] == 0]))
+                    mark(Q, (120, 255, 120), 'Sky red->%s%s' % ('+-'[sum(w) < 0], 'xy'[w[0] == 0]))
                 self.read.append(('K', c.name, t, w, d)) if self.keep and Q is not None else None
             if c.name[0] not in 'LC' or c.top < c.base + 0.65 or d > 4.5:
                 continue

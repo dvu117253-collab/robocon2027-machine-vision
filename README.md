@@ -2,14 +2,12 @@
 
 Final project for **ME4509 Machine Vision** ([course page](https://sites.google.com/view/bblab/teaching/machinevision_me4509)). The two robots of each team localise themselves, detect blocks with a 3D LiDAR and an ordinary colour camera, build towers, flip Sky Blocks and place the Mustika ball within a 180 s match.
 
-> **Work in progress.** Report and video are still being prepared.
-
 ## Where to start
 | Folder | Content |
 |---|---|
 | [`match_v2/`](match_v2/README.md) | **Main version.** 8-wheel robots that climb steps, full match with an automatic referee |
 | [`match/`](match), [`README_old_robot.md`](README_old_robot.md), [`FINAL_PROJECT.md`](FINAL_PROJECT.md) | Old version with a different robot and an RGB-D camera, kept for reference. It needs the `robocon2027_competition_ws` workspace, which is not in this repository |
-| `report/` | Report builder of the old version; the new report is not written yet |
+| `report/` | Report builder of the old version; the current report is handed in separately |
 
 ## Run the main version
 Requires Ubuntu 24.04, ROS 2 Jazzy, Gazebo Sim 8, `ros_gz`, `actuator_msgs`, `rmw_cyclonedds_cpp`, OpenCV, NumPy and a graphics card with OpenGL 3.3.

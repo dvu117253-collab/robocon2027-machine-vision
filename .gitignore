@@ -19,3 +19,4 @@ __pycache__/
 *.pem
 *.key
 .bien_dich.log
+report/v2/
