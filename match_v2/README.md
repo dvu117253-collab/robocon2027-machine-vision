@@ -30,6 +30,12 @@ The robots do not read true positions from Gazebo; only the referee and the eval
 **Show it step by step:** during a match run `python3 tools/record_camera.py output/cam red` (same ROS environment as `tools/watch_camera.sh`), then
 `python3 tools/vision_demo.py output/cam demo.mp4 --from 57 --to 122`. The video shows the camera image, colour masks, projected faces, rectified faces, votes and the result.
 
+## SLAM (`slam/`)
+`slam.py` builds a 3D map and tracks the robot in it from the LiDAR and IMU only, **without the field drawing**: IMU prediction, point-to-plane ICP against the map built so far, keyframes, and an occupancy grid that removes blocks that were carried away. It runs on recorded data and is not part of the control loop: during a match the robots localise on the known field map (`locate.py`).
+```bash
+bash slam/run_slam.sh output/my_slam      # plays a match, records the sensors, runs SLAM, writes error figures (json), pictures and slam.mp4
+```
+
 ## Changes from the original package
 | Problem | Fix |
 |---|---|
