@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Compare the camera's readings with the true positions in Gazebo.  python3 danh_gia_camera.py FOLDER [FOLDER ...]"""
+"""Compare the camera's readings with the true positions in Gazebo.  python3 evaluate_camera.py FOLDER [FOLDER ...]"""
 import bisect, glob, json, math, sys
 import numpy as np
 
@@ -9,9 +9,9 @@ def main():
     def add(k, ok): S.setdefault(k, []).append(ok)
     E = []
     for d in sys.argv[1:]:
-        T = [json.loads(l) for l in open(d + '/that.jsonl')]
+        T = [json.loads(l) for l in open(d + '/truth.jsonl')]
         tt = [q[0] for q in T]
-        for f in glob.glob(d + '/*_doc.jsonl'):
+        for f in glob.glob(d + '/*_reads.jsonl'):
             R = [json.loads(l) for l in open(f)]
             for kind, name, t, w, dist in R:
                 i = bisect.bisect(tt, t)
@@ -33,20 +33,20 @@ def main():
                     v = q[0][3:5]
                     if max(map(abs, v)) < 0.94:                       # block rotated more than 20 degrees: 'direction along the field axis' is no longer meaningful
                         continue
-                    add('Sky o kho, huong nua do', None if w is None else w[int(abs(v[1]) > abs(v[0]))] * v[int(abs(v[1]) > abs(v[0]))] > 0)
+                    add('Sky in storage, direction of red half', None if w is None else w[int(abs(v[1]) > abs(v[0]))] * v[int(abs(v[1]) > abs(v[0]))] > 0)
                 else:
                     from_xy = {'L2S': (-1.25, -1.25), 'L2N': (-1.25, 1.25), 'L2S2': (1.25, -1.25), 'L2N2': (1.25, 1.25), 'L1S': (-2.71, -2.71), 'L1N': (-2.71, 2.71), 'C_S': (0, -2.71), 'C_N': (0, 2.71)}[name]
                     q = [v for v in sky.values() if abs(abs(v[0]) - abs(from_xy[0])) < 0.2 and abs(v[1] - from_xy[1]) < 0.2 and v[2] > 1.2 and abs(v[5]) > 0.95]
                     q = [v for v in q if name[:2] == 'L1' or v[0] * from_xy[0] >= -0.05]
                     if len(q) == 1:
-                        add('Sky tren thap, mau ngua len', None if w == 0 else w * q[0][5] > 0)
+                        add('Sky on tower, upper colour', None if w == 0 else w * q[0][5] > 0)
     out = {}
     for k, v in S.items():
         r = [q for q in v if q is not None]
         out[k] = dict(anh=len(v), doc_duoc=len(r), dung=sum(r), ti_le_dung=round(sum(r) / max(len(r), 1), 4))
     if E:
         e = np.array([q[1] for q in E]); d = np.array([q[0] for q in E])
-        out['Bong Mustika, chi dung camera'] = dict(lan=len(e), sai_so_giua_m=round(float(np.median(e)), 3), sai_so_90pt_m=round(float(np.percentile(e, 90)), 3), xa_nhat_m=round(float(d.max()), 2))
+        out['Mustika ball, camera only'] = dict(lan=len(e), sai_so_giua_m=round(float(np.median(e)), 3), sai_so_90pt_m=round(float(np.percentile(e, 90)), 3), xa_nhat_m=round(float(d.max()), 2))
     print(json.dumps(out, ensure_ascii=False, indent=1))
 
 

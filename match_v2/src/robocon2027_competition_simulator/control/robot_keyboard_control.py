@@ -400,7 +400,7 @@ def main(args=None):
     executor_thread.start()
 
     print(build_help(options.robot))
-    print("Nhan Ctrl+C, Ctrl+Z hoac ESC de dung robot va thoat.")
+    print("Press Ctrl+C, Ctrl+Z or ESC to stop the robot and quit.")
 
     try:
         tty.setraw(fd)
@@ -411,7 +411,7 @@ def main(args=None):
 
             key = os.read(fd, 1)
             if key in (b"\x03", b"\x1a", b"\x1b"):
-                print("\r\nDang dung robot va thoat...")
+                print("\r\nStopping the robot and exiting...")
                 break
 
             try:
@@ -420,7 +420,7 @@ def main(args=None):
                 continue
 
     except KeyboardInterrupt:
-        print("\r\nNhan Ctrl+C - dang thoat...")
+        print("\r\nCtrl+C received - exiting...")
 
     finally:
         try:
@@ -439,7 +439,7 @@ def main(args=None):
 
         executor_thread.join(timeout=2.0)
         node.destroy_node()
-        print("Da thoat chuong trinh.")
+        print("Program ended.")
 
     return 0
 

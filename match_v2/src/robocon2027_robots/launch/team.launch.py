@@ -56,7 +56,7 @@ def generate_launch_description():
         DeclareLaunchArgument('team', default_value='red', choices=['red', 'blue']),
         DeclareLaunchArgument('gz_partition', default_value='robocon2027'),
         DeclareLaunchArgument('gz_ip', default_value=''),
-        DeclareLaunchArgument('percept', default_value='sensor', choices=['sensor', 'gazebo'], description='sensor: robot tu nhin bang lidar + camera + IMU; gazebo: doc toa do that (chi de so sanh)'),
-        DeclareLaunchArgument('sensors', default_value='true', description='gan cam bien khi percept:=gazebo'),
-        DeclareLaunchArgument('start', default_value='topic', description="topic: cho /competition/start; now: chay ngay"),
+        DeclareLaunchArgument('percept', default_value='sensor', choices=['sensor', 'gazebo'], description='sensor: the robots see with lidar + camera + IMU; gazebo: read true positions (for comparison only)'),
+        DeclareLaunchArgument('sensors', default_value='true', description='mount the sensors when percept:=gazebo'),
+        DeclareLaunchArgument('start', default_value='topic', description="topic: wait for /competition/start; now: start immediately"),
         OpaqueFunction(function=setup)])

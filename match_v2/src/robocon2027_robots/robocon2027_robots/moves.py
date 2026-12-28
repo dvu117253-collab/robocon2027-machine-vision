@@ -21,7 +21,7 @@ OPEN_N = 0.194                 # narrow opening when the neighbouring column is 
 class Aim:
     """Centre of the block about to be gripped: reread from perception while approaching, locked when the arm starts extending."""
     def __init__(self, r, bx, by, near=0.15, dx=0.0):
-        self.r, self.x0, self.y0, self.x, self.y, self.lock, self.near, self.dx = r, bx, by, bx + dx, by, False, near, dx      # dx: co y ngam lech
+        self.r, self.x0, self.y0, self.x, self.y, self.lock, self.near, self.dx = r, bx, by, bx + dx, by, False, near, dx      # dx: deliberate aiming offset
 
     def __call__(self):
         if not self.lock:
@@ -111,10 +111,10 @@ class Turn:
     def say(self, what):
         r = self.r
         if os.environ.get('WATCH') and self.t0 is not None:
-            print('[%6.2f] %s MPC %s: cua so %.2f s, tay lech %.0f mm, than vuot %+.0f mm, ra voi %+.2f m/s | QP %.1f ms x%d, sai %.0f mm' % (r.t - r.tstart, r.robot[6:], what, r.t - self.t0, 1e3 * self.log[0], 1e3 * self.log[1],
+            print('[%6.2f] %s MPC %s: window %.2f s, hand error %.0f mm, body overshoot %+.0f mm, leaves at %+.2f m/s | QP %.1f ms x%d, error %.0f mm' % (r.t - r.tstart, r.robot[6:], what, r.t - self.t0, 1e3 * self.log[0], 1e3 * self.log[1],
                   r.v[0] * math.cos(r.yaw) + r.v[1] * math.sin(r.yaw) if self.axis == 'slide' else math.hypot(r.v[0], r.v[1]), self.log[3], self.log[4], 1e3 * self.log[2]), flush=True)
         elif os.environ.get('WATCH'):
-            print('[%6.2f] %s MPC %s: khong vao duoc cua so' % (r.t - r.tstart, r.robot[6:], what), flush=True)
+            print('[%6.2f] %s MPC %s: window not reached' % (r.t - r.tstart, r.robot[6:], what), flush=True)
 
 
 class Skills(RobotCore):
@@ -152,7 +152,7 @@ class Skills(RobotCore):
             lean = abs(self.see.lean()) if hasattr(self.see, 'lean') else 0.0
             yield from (self.release(0.028, dwell=0.20) if lean > 0.045 else self.release(0.018))
             self.t_put = self.t
-            turn.say('tha cot')
+            turn.say('release column')
             turn.finish()
         yield from self.par(self.go([*path, p1], tol=0.010, ytol=0.015, rein=turn, **kw), hand())
 
@@ -191,7 +191,7 @@ class Skills(RobotCore):
         jam = self.jam
         yield from self.until(lambda: self.jam > jam or lat() < lat0 and abs(self.v[1] * math.cos(yaw) - self.v[0] * math.sin(yaw)) < 0.25 and abs(wrap(self.yaw - yaw)) < (yaw0 or max(0.02, lat0)) and ahead() < 1.05, 9.0)
         aim.lock = True                             # the arm is about to occlude the block: stop remeasuring
-        self.cmp('luc vuon tay', aim.x, aim.y, (half if not isinstance(half, tuple) else half[0]) < 0.17)
+        self.cmp('when extending', aim.x, aim.y, (half if not isinstance(half, tuple) else half[0]) < 0.17)
         t = self.t
         while self.t - t < 3.0 and self.jam == jam:
             d = min(ahead(), 0.86)
@@ -248,12 +248,12 @@ class Skills(RobotCore):
                 yield from self.snatch(yaw, hold, aim, reach, b, turn=turn)
                 if self.jam == jam:
                     yield from self.arm(z=hold + lift, tol=lift - 0.012)
-                turn.say('kep cot')
+                turn.say('grip column')
                 turn.finish()
                 turn.ok = self.jam == jam
             yield from self.par(self.go([*path, self.pose_for(bx, by, yaw, reach - b)], tol=0.007, ytol=0.012, shift=aim, rein=turn, **kw), hand())
             if self.jam == jam:
-                self.cmp('cot luc kep', aim.x, aim.y, False)
+                self.cmp('column at grip', aim.x, aim.y, False)
             return
         if fast:
             yield from self.par(self.go([*path, self.pose_for(bx, by, yaw, reach - b)], tol=0.007, ytol=0.012, shift=aim, **kw), self.snatch(yaw, hold, aim, reach, b))
@@ -262,14 +262,14 @@ class Skills(RobotCore):
         if self.jam > jam:                          # finger blocked by the column: do not grip anyway, let the caller back out and aim again
             return
         bx, by = aim.x, aim.y
-        self.cmp('cot luc kep', bx, by, False)
+        self.cmp('column at grip', bx, by, False)
         if not fast:
             yield from self.grip(EB / 2, trim=-b)
         # the right finger (force limited) normally stops at 0.161-0.174; stopping earlier means it is blocked and the grip is loose: the column would lean 13 degrees when lifted and fall on the Transfer
         for _ in range(2):
             if max(self.j('right_finger_joint'), self.j('right_upper_joint')) < EB / 2 + 0.0012:
                 break
-            print('[%6.2f] %s ngon phai vuong (%.3f %.3f), kep lai' % (self.t - self.tstart, self.robot[6:], self.j('right_finger_joint'), self.j('right_upper_joint')), flush=True)
+            print('[%6.2f] %s right finger blocked (%.3f %.3f), gripping again' % (self.t - self.tstart, self.robot[6:], self.j('right_finger_joint'), self.j('right_upper_joint')), flush=True)
             yield from self.release(0.018)
             yield from self.grip(EB / 2, trim=-b)
         yield from self.arm(z=hold + lift, tol=lift - 0.012 if fast else 0.02)      # fast grip: the robot can drive as soon as the block is 12 mm off the floor
@@ -290,7 +290,7 @@ class Skills(RobotCore):
         off = self.see.held(t)
         if os.environ.get('WATCH') and off is not None and abs(off) <= 0.008 or off is None and os.environ.get('WATCH'):
             from .debug import held
-            print('[%6.2f] %s khoi trong tay do %s, that %s' % (self.t - self.tstart, self.robot[6:], 'khong thay' if off is None else '%+.0f nghieng %.1f' % (1000 * off, math.degrees(self.see.lean())), held(self)), flush=True)
+            print('[%6.2f] %s block in hand measured %s, true %s' % (self.t - self.tstart, self.robot[6:], 'not seen' if off is None else '%+.0f tilt %.1f' % (1000 * off, math.degrees(self.see.lean())), held(self)), flush=True)
         if off is not None and 0.008 < abs(off) < 0.08:
             self.cmp_say(off)
             yield from self.arm(x=clamp(reach - off, 0.30, 0.86), tol=0.008, timeout=0.6)
@@ -298,13 +298,13 @@ class Skills(RobotCore):
     def cmp_say(self, off):
         if os.environ.get('WATCH'):
             from .debug import held
-            print('[%6.2f] %s khoi truot %+.0f mm trong tay, bu lai (that %s) n %d | %s' % (self.t - self.tstart, self.robot[6:], 1000 * off, held(self), self.see.hand[1], 'do nghieng %.1f ' % math.degrees(self.see.lean()) + self.see.hd), flush=True)
+            print('[%6.2f] %s block slipped %+.0f mm in hand, compensating (true %s) n %d | %s' % (self.t - self.tstart, self.robot[6:], 1000 * off, held(self), self.see.hand[1], 'measured tilt %.1f ' % math.degrees(self.see.lean()) + self.see.hd), flush=True)
 
     def turned(self, K):
         """Right before flipping: reread the colour direction with the camera (now close, clearer than from far away)."""
         own = self.see.red(K['x'], K['y'])
         if own and tuple(own) != tuple(K['own']):
-            print('[%6.2f] %s camera nhin gan: khoi (%.2f %.2f) mau quay huong %s, luc xa doc %s' % (self.t - self.tstart, self.robot[6:], K['x'], K['y'], own, K['own']), flush=True)
+            print('[%6.2f] %s camera close-up: block (%.2f %.2f) colour points to %s, read from afar %s' % (self.t - self.tstart, self.robot[6:], K['x'], K['y'], own, K['own']), flush=True)
             return {**K, 'own': own}
         return K
 
@@ -325,7 +325,7 @@ class Skills(RobotCore):
         yield from self.arm(z=hold + 0.004, tol=0.004)
         if lean > 0.045:                            # column leaning in the hand: open the fingers wide and let the column settle upright before retracting, otherwise the fingers drag it off centre
             if os.environ.get('WATCH'):
-                print('[%6.2f] %s cot nghieng %.1f do trong tay, cho dung vung' % (self.t - self.tstart, self.robot[6:], math.degrees(lean)), flush=True)
+                print('[%6.2f] %s column leans %.1f deg in hand, waiting for it to settle' % (self.t - self.tstart, self.robot[6:], math.degrees(lean)), flush=True)
             yield from self.release(0.028, dwell=0.20)
         else:
             yield from self.release(0.018)
@@ -373,7 +373,7 @@ class Skills(RobotCore):
         self.seen_skew = d
         self.skewed = d if 0.025 < abs(d) < 0.17 and d > dmin else 0.0       # dmin: turning that way would push the robot against the neighbouring block
         if self.skewed:
-            print('[%6.2f] %s khoi (%.2f %.2f) xoay lech %.1f do, xoay xe theo' % (self.t - self.tstart, self.robot[6:], bx, by, math.degrees(d)), flush=True)
+            print('[%6.2f] %s block (%.2f %.2f) rotated %.1f deg, turning the robot with it' % (self.t - self.tstart, self.robot[6:], bx, by, math.degrees(d)), flush=True)
         yaw += self.skewed
         p = self.pose_for(bx, by, yaw, reach)       # extend only when close: extending early hooks the fingers on the L1 wall / steps while the robot is still turning
         yield from self.par(self.go([*via, p], tol=0.010, ytol=0.012, **kw),
@@ -382,7 +382,7 @@ class Skills(RobotCore):
         # the robot stops up to 1 cm off: move both fingers to the block centre, otherwise gripping drags the block into its neighbour
         q = self.see.near(bx, by, self.z + 0.10, 0.10)
         if q:
-            self.cmp('Sky luc ha tay', q[0], q[1], True, self.z + 0.15)
+            self.cmp('Sky when lowering', q[0], q[1], True, self.z + 0.15)
         def center():                               # the robot still drifts a few mm and is half a degree off: keep aiming until the grip
             if q:
                 self.sh = clamp(-(q[0] - self.x) * math.sin(self.yaw) + (q[1] - self.y) * math.cos(self.yaw), -0.015, 0.015)
@@ -421,7 +421,7 @@ class Skills(RobotCore):
         q = self.see.at(K['x'], K['y'], r=0.14, still=0.0)
         own = self.see.red(K['x'], K['y'])                  # camera: which way our colour half points
         if own and own != tuple(K['own']):
-            print('[%6.2f] %s camera thay khoi (%.2f %.2f) mau quay huong %s, khac ban ve %s' % (self.t - self.tstart, self.robot[6:], K['x'], K['y'], own, K['own']), flush=True)
+            print('[%6.2f] %s camera sees block (%.2f %.2f) colour towards %s, differs from drawing %s' % (self.t - self.tstart, self.robot[6:], K['x'], K['y'], own, K['own']), flush=True)
             K = {**K, 'own': own}
         if q and q[2] < 0.25:
             K = {**K, 'x': q[0], 'y': q[1]}
@@ -489,7 +489,7 @@ class Skills(RobotCore):
                 a2, b2 = gauge()
         off = clamp(apart(a2, b2), -0.035, 0.115)                    # positive: block B slipped forward in the gripper (up to 82 mm measured), retract the arm to compensate
         if os.environ.get('WATCH'):
-            print('[%6.2f] %s chong Sky: lat %s, lech %s mm' % (self.t - self.tstart, self.robot[6:], 'thap' if low else 'cao', round(1000 * off) if a2 and b2 else 'khong thay'), flush=True)
+            print('[%6.2f] %s stacking Sky: flip %s, offset %s mm' % (self.t - self.tstart, self.robot[6:], 'low' if low else 'high', round(1000 * off) if a2 and b2 else 'not seen'), flush=True)
         yield from self.arm(z=0.306, x=rs - off, tol=0.006)
         yield from self.release(0.022)
         b = min(self.bias(turn, 0.45), 0.86 - rs)
@@ -511,7 +511,7 @@ class Skills(RobotCore):
                 yield from self.snatch(yaw, z, aim, reach, b, hb=SB / 2, half=0.17, upper=n > 1, turn=tn)
                 if self.jam == jam:
                     yield from self.arm(z=z + lift, tol=lift - 0.012)
-                tn.say('kep cap Sky')
+                tn.say('grip Sky pair')
                 tn.finish()
                 tn.ok = self.jam == jam
             yield from self.par(self.go([*path, self.pose_for(bx, by, yaw, reach - b)], tol=0.007, ytol=0.012, shift=aim, rein=tn, **kw), hand())
@@ -522,7 +522,7 @@ class Skills(RobotCore):
             yield from self.par(go, self.snatch(yaw, z, aim, reach, b, hb=SB / 2, half=0.17, upper=n > 1))
         else:
             yield from self.par(go, self.slide_in(bx, by, yaw, z, 0.19, lat0=lat0, bias=b, aim=aim))
-            self.cmp('cap Sky luc kep', aim.x, aim.y, True)
+            self.cmp('Sky pair at grip', aim.x, aim.y, True)
             yield from self.grip(SB / 2, upper=n > 1, trim=-b)
         yield from self.arm(z=z + lift, tol=lift - 0.012 if fast else 0.02)
         if fast:
@@ -550,7 +550,7 @@ class Skills(RobotCore):
         seen = lambda: self.see.sky(bx, by, t) if hasattr(self.see, 'sky') else None
         yield from self.until(seen, 0.35)
         q = seen() or (bx, by)
-        self.rel(bx, by, 'ngam (%+.0f %+.0f) %s' % (1000 * (q[0] - bx), 1000 * (q[1] - by), 'thay' if seen() else 'KHONG thay'))
+        self.rel(bx, by, 'ngam (%+.0f %+.0f) %s' % (1000 * (q[0] - bx), 1000 * (q[1] - by), 'thay' if seen() else 'NOT seen'))
         d, l = self.off(*q)
         if d > 0.855 or d < 0.70 or abs(l) > 0.06:            # beyond reach: move the robot a little
             yield from self.go([self.pose_for(*q, yaw, reach)], tol=0.012, ytol=0.012, vmax=0.8, amax=1.5)
@@ -562,9 +562,9 @@ class Skills(RobotCore):
         self.sh = clamp(l, -0.07, 0.07)
         yield from self.arm(z=z, x=clamp(d, 0.5, 0.86), tol=0.006)
         yield from self.calm_arm()                            # the block sticks firmly to the column (very high friction): gripping while the hand still drifts drags the whole tower
-        self.rel(bx, by, 'truoc kep')
+        self.rel(bx, by, 'before grip')
         yield from self.grip(SB / 2, upper=False)
-        self.rel(bx, by, 'da kep')
+        self.rel(bx, by, 'gripped')
         if not self.held(SB / 2):
             yield from self.release(0.055)
             return False
@@ -577,12 +577,12 @@ class Skills(RobotCore):
         self.soft = None
         yield from self.settle(0.4, 0.4)
         yield from self.until(lambda: abs(self.shc - self.sh) < 0.002, 0.6)
-        self.rel(bx, by, 'da lat')
+        self.rel(bx, by, 'flipped')
         yield from self.regrip_x(d)
         yield from self.calm_arm()
         yield from self.touch_down(z, over=0.02)
         yield from self.release(0.055, dwell=0.05)
-        self.rel(bx, by, 'da tha')
+        self.rel(bx, by, 'released')
         return True
 
     def place_sky(self, bx, by, yaw, z, path=(), reach=0.55, clear=0.05, high=None, late=0.7, x=None, low=False, over=0.014, wide=0.022, sh=0.0, quick=False, **kw):

@@ -279,7 +279,7 @@ def main(args=None):
 
             # Ctrl+C = 0x03, Ctrl+Z = 0x1a, ESC = 0x1b
             if key in (b'\x03', b'\x1a', b'\x1b'):
-                print("\r\nDang dung robot va thoat...")
+                print("\r\nStopping the robot and exiting...")
                 break
 
             try:
@@ -289,7 +289,7 @@ def main(args=None):
 
     except KeyboardInterrupt:
         # Fallback if the terminal or launcher still delivers SIGINT.
-        print("\r\nNhan Ctrl+C - dang thoat...")
+        print("\r\nCtrl+C received - exiting...")
 
     finally:
         # Publish zero velocity while ROS is still running.
@@ -311,7 +311,7 @@ def main(args=None):
 
         executor_thread.join(timeout=2.0)
         node.destroy_node()
-        print("Da thoat chuong trinh.")
+        print("Program ended.")
 
 
 if __name__ == '__main__':

@@ -1,12 +1,12 @@
 # run outputs, logs and build files: large, and they contain local machine paths
 runs/
 **/ket_qua/
-**/results_v2/
+**/output/
 **/build/
 **/install/
 **/log/
 moc_ma_nguon/
-.bien_dich.log
+.build.log
 .build.log
 __pycache__/
 *.pyc
@@ -18,3 +18,4 @@ __pycache__/
 .env
 *.pem
 *.key
+.bien_dich.log

@@ -80,7 +80,7 @@ def main():
             r.tstart = r.t
         m['go'] = True
         if t0 is None:
-            r.say('BAT DAU')
+            r.say('START')
         r.miss = 0
         yield from r.until(r.see.ready, 20.0)
         yield from r.run()
@@ -102,7 +102,7 @@ def main():
     link = {'p': None, 't': time.monotonic()}
 
     def missing():
-        return [q for q, v in (('odom / imu', r.t0), ('joint_states', r.joints), ('vi tri khoi (lidar)', r.see.ready()),
+        return [q for q, v in (('odom / imu', r.t0), ('joint_states', r.joints), ('block positions (lidar)', r.see.ready()),
                                ('lenh dieu khien', r.joints and abs(r.j('lift_joint') - r.L.p) < 0.05)) if not v]
 
     def alive():
@@ -110,7 +110,7 @@ def main():
         if not m:
             chk.cancel()
         elif time.monotonic() - link['t'] > ((8.0 if r.sensing else 2.5) if link['p'] is None else 10.0):
-            print(f'{name}: chua thong ' + ', '.join(m) + ' -> mo cau noi du phong', flush=True)
+            print(f'{name}: not connected ' + ', '.join(m) + ' -> mo cau noi du phong', flush=True)
             unlink()
             link['p'] = subprocess.Popen(['ros2', 'run', 'ros_gz_bridge', 'parameter_bridge', *TOPICS(name)], start_new_session=True,
                                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)

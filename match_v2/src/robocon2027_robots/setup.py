@@ -11,7 +11,7 @@ setup(
     name=name, version='1.0.0', packages=[name], data_files=data,
     install_requires=['setuptools'], zip_safe=True,
     maintainer='Robocon 2027 team', maintainer_email='team@example.com',
-    description='TR va BR tu dong cho ABU Robocon 2027', license='Apache-2.0',
+    description='Autonomous TR and BR for ABU Robocon 2027', license='Apache-2.0',
     package_data={name: ['maps/*.npz']},
     entry_points={'console_scripts': [
         'robot_node = robocon2027_robots.robot_node:main',

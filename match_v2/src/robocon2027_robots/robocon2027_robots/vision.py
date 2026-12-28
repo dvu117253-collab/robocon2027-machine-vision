@@ -49,7 +49,7 @@ def make_cells(m):
     C = [Cell(f'E{i}{j}', m * earth_col(i, j)[0], earth_col(i, j)[1], 0.0, EH, (0.35, 0.70), 0.70, 0.08) for j in range(2) for i in range(5)]
     C += [Cell(f'K{c}{r}', q['x'], q['y'], 0.0, SH, (0.20, 0.40), 0.20, 0.10) for (c, r), q in sky_blocks().items()]
     C += [Cell('TE', m * -3.38, -1.02, 0.6, EH, (0.95, 1.30), None, 0.12), Cell('TS', m * -3.46, -1.475, 0.6, SH, (0.80, 1.00), None, 0.09),
-          Cell('XS', m * -3.46, -1.69, 0.6, SH, (0.80, 1.00), None, 0.09)]          # cho TR xep cap Sky du phong (strategy.TX)
+          Cell('XS', m * -3.46, -1.69, 0.6, SH, (0.80, 1.00), None, 0.09)]          # where TR puts the spare Sky pair (strategy.TX)
     C += [Cell(k, m * x, y, z, EH, (z + 0.35, z + 0.70, z + 0.90), None, 0.15) for k, (x, y, z) in SPOTS.items()]
     return C
 
@@ -132,7 +132,7 @@ class Vision:
                     'foeBR': dict(p=np.array(START[f'robot_BR_{other}'][:2]), t=None, on=False, tr=False)}
         self.trk.pop('foeBR' if role == 'TR' else 'foeTR')
         self.info = {}
-        self.err = None                                     # loi tinh toan gan nhat, perceive_node in ra
+        self.err = None                                     # latest computation error, printed by perceive_node
         self.emp = 0                                        # TR: consecutive scans that SEE THROUGH the ball's place in the cradle (truly empty, not occluded)
         self.hb = None                                      # BR: offset of the ball centre from the hand centre (forward, left, up) and time of measurement
         self.ball, self.near_ball = None, 0                 # Mustika ball: [x, y, z, point count, time, still since]; number of times the ball pole was clearly seen without the ball
@@ -142,7 +142,7 @@ class Vision:
         self.keep, self.read = False, []                    # record every image reading (for evaluation only)
         self.duel, self.dn = False, 0                       # is there an opponent on the field
 
-    # ---------- hinh hoc tay ----------
+    # ---------- arm geometry ----------
     def tool(self):
         """(disc centre x, disc centre z, inner face of the left finger, right finger) in the body frame."""
         j = self.j
@@ -369,7 +369,7 @@ class Vision:
         top, lay = c.top, [c.base, *c.tops]
         for a, b in zip(lay, lay[1:]):
             th, hit, oc = self._thru(c, c.x, c.y, a, b, c.h if b - a > 0.3 else SH)
-            if th + hit < 3:                                 # khong thay ro: giu nhu cu
+            if th + hit < 3:                                 # not clearly seen: keep as before
                 continue
             if th > 1.5 * hit:
                 return max(a, c.tops[0]) if top >= b - 0.01 else top if top < b else a
@@ -528,8 +528,8 @@ class Vision:
             # a 35 cm block column (placed or still in TR's hand) has points right at the Transfer floor or above TR's fingers (1.18); a ball does not
             q = Q[(np.abs(Q[:, 0] - a[0]) < 0.24) & (np.abs(Q[:, 1] - a[1]) < 0.16)][:, 2]
             col = int((((q > 0.64) & (q < 0.72)) | ((q > 1.23) & (q < 1.45))).sum())
-            if os.environ.get('BONG') and self.ball:
-                print('    cho trao: %d diem cua cot' % col, flush=True)
+            if os.environ.get('BALL_DEBUG') and self.ball:
+                print('    handover: %d points of a column' % col, flush=True)
             if col < 8 and math.hypot(self.L[0] - a[0], self.L[1] - a[1]) < 2.6:
                 c = self._sphere(Q, a, (0.12, 0.12, 0.06), 10)       # real ball: 50-60 points; TR's arm, or a partly hidden ball: 12-20 points
                 self.cand = (*c[0], self.t) if c else None
@@ -564,10 +564,10 @@ class Vision:
         if len(P) < need:
             return None
         P = P[:: len(P) // 220 + 1]
-        dbg = os.environ.get('BONG') and int(self.t * 2) != getattr(self, '_db', 0)
+        dbg = os.environ.get('BALL_DEBUG') and int(self.t * 2) != getattr(self, '_db', 0)
         if dbg:
             self._db = int(self.t * 2)
-            print('  BONG %s t%.2f L(%.2f %.2f) diem %d, z %.2f..%.2f' % (self.robot, self.t, self.L[0], self.L[1], len(P), P[:, 2].min(), P[:, 2].max()), flush=True)
+            print('  BALL %s t%.2f L(%.2f %.2f) points %d, z %.2f..%.2f' % (self.robot, self.t, self.L[0], self.L[1], len(P), P[:, 2].min(), P[:, 2].max()), flush=True)
         G = np.stack(np.meshgrid(*[np.arange(-v, v + 1e-6, 0.02) for v in w], indexing='ij'), -1).reshape(-1, 3) + a
         d = np.linalg.norm(P[None] - G[:, None], axis=2)
         s = (np.abs(d - self.BR) < 0.013).sum(1) - 1.5 * (d < self.BR - 0.03).sum(1)
@@ -583,7 +583,7 @@ class Vision:
             c = c + np.linalg.solve(J.T @ J + 0.02 * g.sum() * np.eye(3), J.T @ (d[g] - self.BR))
         d = np.linalg.norm(P - c, axis=1)
         if dbg:
-            print('    tam (%.3f %.3f %.3f) dung %d, lot trong %d' % (*c, (np.abs(d - self.BR) < 0.014).sum(), (d < self.BR - 0.03).sum()), flush=True)
+            print('    centre (%.3f %.3f %.3f) on surface %d, inside %d' % (*c, (np.abs(d - self.BR) < 0.014).sum(), (d < self.BR - 0.03).sum()), flush=True)
         n, ins = int((np.abs(d - self.BR) < 0.014).sum()), int((d < self.BR - 0.03).sum())
         return (c, n) if n >= need and ins <= 0.15 * n and (np.abs(c - a) < np.array(w) + 0.02).all() else None
 
@@ -748,7 +748,7 @@ class Vision:
                 if txt:
                     for c_, w_ in (((0, 0, 0), 3), (col, 1)):
                         cv2.putText(draw, txt, (int(k[:, 0].min()), int(k[:, 1].min()) - 5), cv2.FONT_HERSHEY_SIMPLEX, 0.45, c_, w_, cv2.LINE_AA)
-        TEN = {1: 'do', -1: 'xanh'}
+        TEN = {1: 'red', -1: 'blue'}
         SAC = {1: (255, 90, 90), -1: (90, 170, 255), 0: (200, 200, 200)}
         for c in self.cells:
             d = math.hypot(c.x - O[0], c.y - O[1])
@@ -767,7 +767,7 @@ class Vision:
                 continue
             w, Q = camera.column(M, view, c.x, c.y, c.yaw, c.base + 0.03, c.base + 0.67)
             c.team = w or c.team
-            mark(Q, SAC[w], 'cot ' + TEN[w] if w else '')
+            mark(Q, SAC[w], 'column ' + TEN[w] if w else '')
             if c.top < c.base + 0.85:
                 continue
             w, Q = camera.sky_side(M, view, c.x, c.y, c.yaw, c.top)

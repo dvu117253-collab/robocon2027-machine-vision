@@ -127,7 +127,7 @@ class robot_BR_redPickPlace(Node):
                 Bool, self.grasp_state_topic, self.grasp_state_cb, 10)
         elif self.require_grasp_sensor:
             raise RuntimeError(
-                'require_grasp_sensor=true nhưng grasp_state_topic đang rỗng.')
+                'require_grasp_sensor=true but grasp_state_topic is empty.')
 
         self.nav_client = ActionClient(
             self, NavigateToPose, self.nav_action_name)
@@ -150,7 +150,7 @@ class robot_BR_redPickPlace(Node):
 
         self.timer = self.create_timer(0.10, self.control_loop)
         self.get_logger().info(
-            'robot_BR_red pick-and-place node đã khởi động. Chờ Nav2, controller và joint_states...')
+            'robot_BR_red pick-and-place node started. Waiting for Nav2, controllers and joint_states...')
 
     def now_sec(self):
         return self.get_clock().now().nanoseconds / 1e9
@@ -258,14 +258,14 @@ class robot_BR_redPickPlace(Node):
         try:
             self.nav_goal_handle = future.result()
             if self.nav_goal_handle is None or not self.nav_goal_handle.accepted:
-                self.get_logger().error('Nav2 từ chối goal.')
+                self.get_logger().error('Nav2 rejected the goal.')
                 self.nav_goal_done = True
                 self.nav_goal_ok = False
                 return
             result_future = self.nav_goal_handle.get_result_async()
             result_future.add_done_callback(self.nav_result_cb)
         except Exception as exc:
-            self.get_logger().error(f'Lỗi gửi Nav2 goal: {exc}')
+            self.get_logger().error(f'Error sending the Nav2 goal: {exc}')
             self.nav_goal_done = True
             self.nav_goal_ok = False
 
@@ -275,17 +275,17 @@ class robot_BR_redPickPlace(Node):
             self.nav_goal_ok = (result.status == GoalStatus.STATUS_SUCCEEDED)
             self.nav_goal_done = True
             if self.nav_goal_ok:
-                self.get_logger().info('Nav2: đã tới waypoint.')
+                self.get_logger().info('Nav2: waypoint reached.')
             else:
                 self.get_logger().error(
-                    f'Nav2 thất bại, status={result.status}.')
+                    f'Nav2 failed, status={result.status}.')
         except Exception as exc:
-            self.get_logger().error(f'Lỗi nhận kết quả Nav2: {exc}')
+            self.get_logger().error(f'Error receiving the Nav2 result: {exc}')
             self.nav_goal_done = True
             self.nav_goal_ok = False
 
     def fail(self, reason):
-        self.get_logger().error(f'PICK-PLACE DỪNG: {reason}')
+        self.get_logger().error(f'PICK-PLACE STOPPED: {reason}')
         self.enter(Phase.FAILED)
 
     def timed_out(self):
@@ -311,7 +311,7 @@ class robot_BR_redPickPlace(Node):
                 return
             if not self.nav_client.wait_for_server(timeout_sec=0.0):
                 self.get_logger().info(
-                    f'Đang chờ Nav2 action {self.nav_action_name}...', throttle_duration_sec=5.0)
+                    f'Waiting for Nav2 action {self.nav_action_name}...', throttle_duration_sec=5.0)
                 return
             self.started = True
             if bool(self.get_parameter('send_init_pose').value):
@@ -319,7 +319,7 @@ class robot_BR_redPickPlace(Node):
                 self.publish_initial_pose()
                 self.last_init_pose_time = now
                 self.get_logger().info(
-                f"Đã gửi initial pose tới {self.initialpose_topic}: "
+                f"Initial pose sent to {self.initialpose_topic}: "
                 f"x={self.get_parameter('init_x').value:.2f}, "
                 f"y={self.get_parameter('init_y').value:.2f}, "
                 f"yaw={self.get_parameter('init_yaw').value:.2f}")
@@ -349,7 +349,7 @@ class robot_BR_redPickPlace(Node):
             if self.nav_goal_done:
                 self.nav_goal_active = False
                 if not self.nav_goal_ok:
-                    self.fail(f'Nav2 không tới được waypoint {self.phase.name}.')
+                    self.fail(f'Nav2 could not reach waypoint {self.phase.name}.')
                     return
                 if self.phase == Phase.NAV_PICK:
                     self.enter(Phase.OPEN_PICK, joint_timeout)
@@ -358,12 +358,12 @@ class robot_BR_redPickPlace(Node):
                 else:
                     self.enter(Phase.DONE)
                     self.get_logger().info(
-                        'HOÀN TẤT: đã thực hiện chu trình gắp, đặt và lùi khỏi bục.')
+                        'DONE: pick, place and back-off cycle completed.')
                 return
             if self.timed_out():
                 if self.nav_goal_handle is not None:
                     self.nav_goal_handle.cancel_goal_async()
-                self.fail('Nav2 quá thời gian chờ.')
+                self.fail('Nav2 timed out.')
             return
 
         if self.phase == Phase.OPEN_PICK:
@@ -374,7 +374,7 @@ class robot_BR_redPickPlace(Node):
             if ok and now - self.phase_started >= pause:
                 self.enter(Phase.LOWER_PICK, joint_timeout)
             elif self.timed_out():
-                self.fail('Không mở được tay gắp; kiểm tra gripper controller/joint_states.')
+                self.fail('Could not open the gripper; check the gripper controller/joint_states.')
             return
 
         if self.phase == Phase.LOWER_PICK:
@@ -384,7 +384,7 @@ class robot_BR_redPickPlace(Node):
             if ok and now - self.phase_started >= pause:
                 self.enter(Phase.CLOSE_GRIPPER, joint_timeout)
             elif self.timed_out():
-                self.fail('Không hạ được lift đến vị trí gắp.')
+                self.fail('Could not lower the lift to the pick position.')
             return
 
         if self.phase == Phase.CLOSE_GRIPPER:
@@ -398,7 +398,7 @@ class robot_BR_redPickPlace(Node):
                 self.enter(Phase.VERIFY_GRASP,
                            float(self.get_parameter('grasp_sensor_timeout_sec').value))
             elif self.timed_out():
-                self.fail('Không đóng được tay gắp đến vị trí đặt.')
+                self.fail('Could not close the gripper to its target.')
             return
 
         if self.phase == Phase.VERIFY_GRASP:
@@ -407,11 +407,11 @@ class robot_BR_redPickPlace(Node):
                     self.grasp_verified = True
                 elif self.grasp_sensor_value is False and self.require_grasp_sensor:
                     if self.timed_out():
-                        self.fail('Cảm biến báo không giữ được vật.')
+                        self.fail('The sensor reports that no object is held.')
                         return
                     return
                 elif self.timed_out() and self.require_grasp_sensor:
-                    self.fail('Không nhận được xác nhận gắp từ cảm biến.')
+                    self.fail('No grasp confirmation received from the sensor.')
                     return
                 elif self.grasp_sensor_value is None:
                     return
@@ -420,8 +420,8 @@ class robot_BR_redPickPlace(Node):
                 # This only confirms finger motion, not that the cube is held.
                 self.grasp_verified = False
                 self.get_logger().warning(
-                    'Chưa có cảm biến xác nhận vật. Chỉ xác nhận ngón tay đã đóng; '
-                    'hãy quan sát Gazebo để chắc chắn khối không rơi.')
+                    'No object sensor. Only confirmed that the fingers closed; '
+                    'watch Gazebo to make sure the block does not fall.')
             self.enter(Phase.LIFT_CARRY, joint_timeout)
             return
 
@@ -437,7 +437,7 @@ class robot_BR_redPickPlace(Node):
                     self.get_parameter('place_yaw').value,
                     Phase.NAV_PLACE)
             elif self.timed_out():
-                self.fail('Không nâng được khối lên độ cao mang.')
+                self.fail('Could not raise the block to the carrying height.')
             return
 
         if self.phase == Phase.LOWER_PLACE:
@@ -447,7 +447,7 @@ class robot_BR_redPickPlace(Node):
             if ok and now - self.phase_started >= pause:
                 self.enter(Phase.RELEASE, joint_timeout)
             elif self.timed_out():
-                self.fail('Không hạ được khối xuống bục.')
+                self.fail('Could not lower the block onto the platform.')
             return
 
         if self.phase == Phase.RELEASE:
@@ -458,7 +458,7 @@ class robot_BR_redPickPlace(Node):
             if ok and now - self.phase_started >= pause:
                 self.enter(Phase.LIFT_CLEAR, joint_timeout)
             elif self.timed_out():
-                self.fail('Không mở được tay gắp để thả khối.')
+                self.fail('Could not open the gripper to release the block.')
             return
 
         if self.phase == Phase.LIFT_CLEAR:
@@ -473,7 +473,7 @@ class robot_BR_redPickPlace(Node):
                     self.get_parameter('retreat_yaw').value,
                     Phase.NAV_RETREAT)
             elif self.timed_out():
-                self.fail('Không nâng lift lên vị trí an toàn sau khi thả.')
+                self.fail('Could not raise the lift to the safe position after release.')
             return
 
 
@@ -489,7 +489,7 @@ def main(args=None):
         if node is not None:
             node.get_logger().fatal(str(exc))
         else:
-            print(f'Không thể khởi tạo robot_BR_red_pick_place: {exc}')
+            print(f'Could not initialise robot_BR_red_pick_place: {exc}')
     finally:
         if node is not None:
             node.destroy_node()

@@ -1,4 +1,4 @@
-"""quay.py OUT.mp4 : records the arena camera (Gazebo topic /may_quay/image) to a video in simulation time; stop with SIGINT/SIGTERM.
+"""record.py OUT.mp4 : records the arena camera (Gazebo topic /film_camera/image) to a video in simulation time; stop with SIGINT/SIGTERM.
 The simulation time of the first frame is written to OUT.txt. Missing frames are filled by repeating the previous one, so the video always runs at the true speed of the match.
 Reads directly from Gazebo (not through ROS) and encodes with OpenCV + GStreamer (x264): no ffmpeg needed."""
 import queue
@@ -17,7 +17,7 @@ def mo(ten, w, h, q):
     """x264 writer through GStreamer; q: quantizer (small = better quality)."""
     v = cv2.VideoWriter(f'appsrc ! videoconvert ! video/x-raw,format=I420 ! x264enc pass=quant quantizer={q} speed-preset=veryfast key-int-max=50 ! video/x-h264,profile=high ! h264parse ! mp4mux faststart=true ! filesink location="{ten}"',
                         cv2.CAP_GSTREAMER, 0, float(FPS), (w, h))
-    assert v.isOpened(), 'khong mo duoc bo ghi video (thieu goi gstreamer1.0-plugins-ugly?)'
+    assert v.isOpened(), 'cannot open the video writer (is gstreamer1.0-plugins-ugly missing?)'
     return v
 
 
@@ -31,7 +31,7 @@ def nhan(m):
 if __name__ == '__main__':
     out = sys.argv[1]
     nd = Node()
-    nd.subscribe(Image, '/may_quay/image', nhan)
+    nd.subscribe(Image, '/film_camera/image', nhan)
     for s in (signal.SIGINT, signal.SIGTERM):
         signal.signal(s, lambda *a: stop.append(1))
     v, t0, n, got = None, 0.0, 0, 0
@@ -43,7 +43,7 @@ if __name__ == '__main__':
         if v is None:
             v, t0 = mo(out, w, h, 18), t
             open(out[:-3] + 'txt', 'w').write('%.3f\n' % t)
-            print('bat dau quay, gio mo phong %.2f' % t, flush=True)
+            print('recording started, simulation time %.2f' % t, flush=True)
         I = np.frombuffer(d, np.uint8).reshape(h, w, 3)[:, :, ::-1].copy()
         k = max(round((t - t0) * FPS) + 1 - n, 0)
         for _ in range(k):
@@ -51,4 +51,4 @@ if __name__ == '__main__':
         n, got = n + k, got + 1
     if v is not None:
         v.release()
-    print('xong: %d khung (%d khung that), %.1f s' % (n, got, n / FPS), flush=True)
+    print('done: %d frames (%d real frames), %.1f s' % (n, got, n / FPS), flush=True)

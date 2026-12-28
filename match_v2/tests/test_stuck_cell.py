@@ -9,7 +9,7 @@ from robocon2027_robots.perceive_node import PoseBuf  # noqa: E402
 
 
 def test_o_te_tu_sua():
-    d = np.load(os.path.join(os.path.dirname(__file__), 'du_lieu/o_TE_ket.npz'))
+    d = np.load(os.path.join(os.path.dirname(__file__), 'data/cell_TE_stuck.npz'))
     t = float(d['t'])
     v = V.Vision('robot_BR_blue')
     v.rays(*d['r'].shape)
@@ -19,13 +19,13 @@ def test_o_te_tu_sua():
     for k in range(8):
         v.ins.add(t + 0.08 * k, d['p'], float(d['yaw']), d['R'])
         assert v.scan(t + 0.08 * k, d['r'].astype(float))
-    assert abs(c.x - 3.378) < 0.01 and abs(c.y + 1.017) < 0.01      # vi tri that (Gazebo): 3.378, -1.017
+    assert abs(c.x - 3.378) < 0.01 and abs(c.y + 1.017) < 0.01      # true position (Gazebo): 3.378, -1.017
     assert not c.busy and v.t - c.t_still > 0.30                    # BR considers it 'settled' and can take it
 
 
 def test_cot_kho_lech_tu_sua():
     """Match loat9/10: cell E00 recorded 66 mm off, TR's arm nudged the column over when extending. When close (2.25 m) it must pull itself back to the real place."""
-    d = np.load(os.path.join(os.path.dirname(__file__), 'du_lieu/o_E00_lech.npz'))
+    d = np.load(os.path.join(os.path.dirname(__file__), 'data/cell_E00_off.npz'))
     t = float(d['t'])
     v = V.Vision('robot_TR_blue')
     v.rays(*d['r'].shape)
@@ -43,9 +43,9 @@ def test_cot_kho_lech_tu_sua():
     assert abs(c.x - 5.315) < 0.012 and abs(c.y - 4.675) < 0.012     # true position in Gazebo
 
 
-def test_khoi_sky_truot_trong_tay():
+def test_khoi_sky_slipped_in_hand():
     """Match video_hai_doi2: a Sky block slipped 78 mm (true position in Gazebo) in TR's gripper. It must be measured and compensated, otherwise the stack is misaligned, the upper block falls and TR runs over it and tips."""
-    d = np.load(os.path.join(os.path.dirname(__file__), 'du_lieu/sky_truot_trong_tay.npz'))
+    d = np.load(os.path.join(os.path.dirname(__file__), 'data/sky_slipped_in_hand.npz'))
     t = float(d['t'])
     v = V.Vision('robot_TR_blue')
     v.rays(*d['r'].shape)

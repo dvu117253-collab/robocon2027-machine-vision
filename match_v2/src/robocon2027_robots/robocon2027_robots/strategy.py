@@ -51,7 +51,7 @@ class Base(Skills):
         if os.environ.get('FORCE'):                 # only for testing the ball handling alone
             return True
         d, team = self.score or {}, self.robot.split('_')[-1]
-        if 'mandate' in d:                          # trong tai do toa do that (robocon2027_robots/referee.py)
+        if 'mandate' in d:                          # the referee measures true positions (robocon2027_robots/referee.py)
             return bool(d['mandate'].get(team))
         ids = d.get(f'robot_BR_{team}', {}).get('blocks', [])      # the instructor's competition_manager: list of blocks reported by BR
         full = [k for k in {q.split(':')[0] for q in ids} if all(f'{k}:{i}' in ids for i in (1, 2, 3))]
@@ -61,10 +61,10 @@ class Base(Skills):
         print('[%6.2f] %s %s (lo %d)' % (self.t - self.tstart, self.robot[6:], s, self.miss), flush=True)
 
 
-SKYN = os.environ.get('SKYN', '1') == '1'        # chuyen Sky rut ngan (xem moves.py)
-NHANH = os.environ.get('NHANH', '1') == '1'      # brake and grip the Earth column at the same time; NHANH=0: stop fully before gripping (for comparison)
+SKYN = os.environ.get('SKYN', '1') == '1'        # shorter Sky trip (see moves.py)
+FAST_GRIP = os.environ.get('FAST_GRIP', '1') == '1'      # brake and grip the Earth column at the same time; FAST_GRIP=0: stop fully before gripping (for comparison)
 VT, AT, AM_S = 3.0, 4.5, 4.0      # TR fetching: speed, acceleration, acceleration when arriving at the Sky area. Tried 3.6 / 5.2: 0.2 s faster per trip but it brushed the foot of the ramp and tilted > 25 degrees (mr, mb)
-FLIP = os.environ.get('LAT') == '1'      # flipping the opponent's Skies: OFF by default (user request: finish the towers, then put the ball on the centre pole). LAT=1 only for testing the flip
+FLIP = os.environ.get('FLIP') == '1'      # flipping the opponent's Skies: OFF by default (user request: finish the towers, then put the ball on the centre pole). FLIP=1 only for testing the flip
 
 
 class TR(Base):
@@ -92,7 +92,7 @@ class TR(Base):
             if self.plan_ is self.PLAN and self.see.duel():      # at the start BR blocks the view: drive out to the corridor to see the opponent (the first two jobs of both plans are the same)
                 self.plan_ = self.DUEL
                 todo = [q for q in self.DUEL if q not in done]
-                self.say('co doi thu: doi sang ke hoach hai doi')
+                self.say('opponent present: switching to the two-team plan')
             if self.see.duel() and len([k for k in done if k[0] == 'E']) >= 5:      # 5 columns delivered for 5 towers: check whether BR needs more
                 if self.side == 'N' and self.see.at(*TE, r=0.21):                    # the old column is still there: do not fetch more yet, holding a column means waiting forever
                     self.stop()
@@ -102,33 +102,33 @@ class TR(Base):
                     return
             q = todo.pop(0)
             done.append(q)
-            self.say(f'bat dau {q}')
+            self.say(f'start {q}')
             if q[0] == 'S':
                 yield from self.sky(int(q[1]))
             elif q[0] == 'E':
                 if (yield from self.earth(int(q[1]), int(q[2]))) is False:
                     if self.spare:
                         todo.insert(0, self.spare.pop(0))
-                    self.say(f'bo cot {q}' + (f', lay bu {todo[0]}' if todo else ''))
+                    self.say(f'skip column {q}' + (f', fetching {todo[0]} instead' if todo else ''))
                     continue
                 yield from self.until(lambda: self.see.fresh(*TE, self.t_put + 0.08), 0.8)
                 if self.see.height(*TE, r=0.12) < 1.2 and self.spare:       # BR cannot have taken the column this early: the column fell
                     todo.insert(0, self.spare.pop(0))
-                    self.say(f'cot vua dat bi do, lay bu {todo[0]}')
+                    self.say(f'the column just placed fell, fetching {todo[0]} instead')
             elif q == 'M' or self.owe:
                 yield from self.ball()
             if self.owe and self.mandate():            # at first we were not allowed to take the ball: do it as soon as the mandate arrives
                 yield from self.ball()
         if self.short > 0 and not self.see.duel():  # a pair has only one block (the other slipped): fetch the spare block, otherwise one tower is missing (s7 red)
-            self.say('thieu mot khoi Sky: lay bu')
+            self.say('one Sky block missing: fetching another')
             yield from self.sky(10)
         self.stop()
-        self.say('XONG KE HOACH')
+        self.say('PLAN DONE')
         yield from self.finish(done)
 
     def finish(self, done):
         """Enough blocks delivered for every tower: take the Mustika ball to BR, then clean up the spare blocks."""
-        if 'M' not in done and self.remain() > 30.0 and not os.environ.get('BO_BONG'):
+        if 'M' not in done and self.remain() > 30.0 and not os.environ.get('SKIP_BALL'):
             done.append('M')
             yield from self.ball()
             if self.loaded:                         # ball still in the hand (BR could not take it): stand still and hold it, do nothing else
@@ -145,7 +145,7 @@ class TR(Base):
         """Spare columns: BR no longer needs them, but every block brought onto the Transfer is still worth 5 points (rule 8.1). Put them in the four corners of the Transfer."""
         cols = [q for q in ('E41', 'E31', 'E21', 'E11', 'E01') if q not in done]
         slots = list(STORE)
-        self.say('khong con o trong: dua cot thua len Transfer ' + ' '.join(cols))
+        self.say('no free cell left: bringing spare columns to the Transfer ' + ' '.join(cols))
         if self.side == 'N' and self.see.at(*TE, r=0.21):         # the previous column is still at the main spot: move it inwards while waiting
             yield from self.tidy(slots.pop(0))
         if self.side == 'S' and self.see.at(*TE, r=0.21):
@@ -154,18 +154,18 @@ class TR(Base):
         while cols and slots and self.remain() > 11.0:
             q = cols.pop(0)
             done.append(q)
-            self.say(f'bat dau {q} (thua)')
+            self.say(f'start {q} (spare)')
             if (yield from self.earth(int(q[1]), int(q[2]), slots[0])) is not False:
                 slots.pop(0)
         i, need = (9, 19.0) if self.see.duel() else (8, 24.0)      # two teams: two Sky blocks remain in the middle column, one per team (red bottom row, blue top row), so there is no conflict
         if self.remain() > need:
-            self.say(f'bat dau S{i} (thua)')
+            self.say(f'start S{i} (spare)')
             yield from self.sky(i)
         self.stop()
-        self.say('XONG VIEC')
+        self.say('ALL DONE')
 
     def tidy(self, slot):
-        self.say('dep cot o cho dat chinh vao trong')
+        self.say('moving the column at the main spot inwards')
         q = self.see.at(*TE, r=0.21, still=0.0)
         yield from self.reach_col(q[0], q[1], D, reach=0.60, vmax=1.5)
         if not self.held(EB / 2):
@@ -180,7 +180,7 @@ class TR(Base):
         yield from self.place_col(x, y, D, path=[*path, (p[0], max(0.25, p[1] + 0.5), D)], carry=0.15, vmax=2.0, back=0, reach=0.54, sh=sh)
         yield from self.par(self.go([(p[0], p[1] + 0.27, D)], tol=0.05, vend=0.8), self.seq(self.wait(0.12), self.arm(z=0.24, x=0.12, wait=False)))
         self.sh = 0.0
-        self.say('da xep cot thua')
+        self.say('placed spare column')
 
     def free(self):
         # just placed and the lidar has not seen it again yet: assume it is still there (MPC: the robot leaves at once so it is seen later; it once rammed the Sky pair just placed, m3 blue)
@@ -199,9 +199,9 @@ class TR(Base):
             self.stop()
             yield from self.until(self.free, 6.0)
             if not self.free():
-                self.say('cho Transfer: ' + self.see.tell(*TE) + ' | ' + self.see.tell(*TS))
+                self.say('waiting for Transfer: ' + self.see.tell(*TE) + ' | ' + self.see.tell(*TS))
                 yield from self.until(self.free, 999.0)
-            yield from self.wait(0.08 if MPC else 0.22 if NHANH else 0.35)
+            yield from self.wait(0.08 if MPC else 0.22 if FAST_GRIP else 0.35)
 
     # ---- Earth columns ----
     def earth(self, ix, iy, slot=None):
@@ -212,7 +212,7 @@ class TR(Base):
         if self.side is None:                       # from the start cell north along the west corridor
             path = [(-4.70, -4.0, 0.5), (-4.70, 2.9, U)]
         elif self.side == 'S' and not self.free() and self.mate_far():      # BR needs a long time to clear the Transfer: go back down the stairs and around the west corridor
-            self.say('cong con ban, di vong')
+            self.say('passage busy, going around')
             self.arm_later(z=0.24, x=0.12)
             path = [(XT, -3.22, U), (-3.9, -3.85, U), (-4.70, -3.6, U), (-4.70, 2.9, U)]
         elif self.side == 'S':                      # straight from the stairs across the Transfer and down the ramp
@@ -225,11 +225,11 @@ class TR(Base):
         # column in the storage corner: facing north the body touches the west fence (the robot can only reach x = -5.16), so approach from the east like the front row, 5 cm from the north fence, and shift both fingers to compensate
         west, sh = iy == 0 or ix == 0, -0.05 if iy and ix == 0 else 0.0
         if sh and any(self.see.at(*earth_col(k, j), r=0.2, still=0.0) for k in (0, 1, 2) for j in (0, 1) if (k, j) != (0, 1)):
-            self.say(f'E{ix}{iy}: duong vao con cot khac, bo')
+            self.say(f'E{ix}{iy}: another column is in the way, skipping')
             return False
         if west:
             path = [(-2.9, 4.0, P), (x + 0.55, 4.2, P)] if lane else [*path, (-3.30, 3.3, -0.8 * P if n else 0.8 * P), (x + 0.55, 4.2, P)]
-            yield from self.reach_col(x, y, P, path=path, reach=0.56, turn=0.5 * P, vmax=VT, amax=AT, sh=sh, fast=NHANH and not sh, way=-1.0)      # way: the robot approaches towards its right-hand side
+            yield from self.reach_col(x, y, P, path=path, reach=0.56, turn=0.5 * P, vmax=VT, amax=AT, sh=sh, fast=FAST_GRIP and not sh, way=-1.0)      # way: the robot approaches towards its right-hand side
             back = [(max(x + 0.56, -3.25), 4.2, P), (-3.36, 3.2, D)]
         else:
             path = [(-2.9, 3.97, P), (x, 3.97, U)] if lane else [*path, (-3.36, 3.0, 0.0 if n else U), (x, 4.0, U)]
@@ -241,10 +241,10 @@ class TR(Base):
             if self.held(EB / 2) and self.firm():
                 break
             if self.held(EB / 2):                   # gripped off-centre: lower it before opening the fingers, do not drop it
-                self.say('kep khong chac (%.3f %.3f)' % (self.j('right_finger_joint'), self.j('right_upper_joint')))
+                self.say('loose grip (%.3f %.3f)' % (self.j('right_finger_joint'), self.j('right_upper_joint')))
                 yield from self.arm(z=ZE, tol=0.006)
                 yield from self.release(0.018)
-            self.say(f'ket luc lay cot E{ix}{iy}, lui ra ngam lai')
+            self.say(f'stuck while taking column E{ix}{iy}, backing out to aim again')
             yaw = P if west else U
             c, s = math.cos(yaw), math.sin(yaw)
             yield from self.arm(x=0.12, half=OPEN_E if west else 0.194, wait=False)
@@ -265,7 +265,7 @@ class TR(Base):
             back = [*back[:-1], (xl, 3.40, D), (xl, 2.95, D)]      # be in line and at the right angle before the wheels touch the ramp: otherwise one side's wheels drop off the ramp edge
         if west:                                    # pull the column straight out before moving sideways: the ball cradle nubs on the fingertips are close to the next column
             yield from self.arm(z=0.17 + 0.15, x=0.515, wait=False)
-            if not NHANH or sh:                     # the ball cradle is folded down: the fingertips no longer stick out past the column, no waiting needed
+            if not FAST_GRIP or sh:                     # the ball cradle is folded down: the fingertips no longer stick out past the column, no waiting needed
                 yield from self.wait(0.10)
         gate = lambda: self.see.clear(*TE) or slot is not None and slot is not STORE[0]
         if slot is STORE[0]:
@@ -284,7 +284,7 @@ class TR(Base):
                     break
                 if not said:
                     said = True
-                    self.say('cho Transfer: ' + self.see.tell(*TE))
+                    self.say('waiting for Transfer: ' + self.see.tell(*TE))
                     if hasattr(self.see, 'fresh') and not self.see.fresh(*TE, t):      # the Transfer is not visible from this side: try the other side, once only
                         yield from self.go([(-3.42, 0.80, D - 0.32 * side)], tol=0.04, ytol=0.05)
             if abs(self.yaw - D) > 0.08:            # turned aside to look: straighten up BEFORE climbing the Transfer edge, climbing diagonally makes the wheels slide off the edge and the robot tips (loat7/07)
@@ -295,12 +295,12 @@ class TR(Base):
         yield from self.put_turn(*TE, D, carry=0.15, vmax=3.0, reach=0.54) if MPC else self.place_col(*TE, D, carry=0.15, vmax=3.0, back=0, reach=0.54)      # the column slides back up to 45 mm when climbing the ramp: hold it a little further out so its foot does not touch the nose
         # back off and retract the arm at once: BR's fingers coming for the column will not touch TR's arm
         yield from self.par(self.go([(TE[0], TE[1] + 0.515 + 0.27, D)], tol=0.05, vend=0.8), self.seq(self.wait(0.12), self.arm(z=0.24, x=0.12, wait=False)))
-        self.say('da dat cot Earth')
+        self.say('placed Earth column')
 
     # ---- Mustika ball ----
     def ball(self, patience=20.0):
         """Take the ball from the pole in the north corridor, bring it to the Transfer and hand it to BR. Returns True if handed over."""
-        self.say('di lay bong Mustika')
+        self.say('going for the Mustika ball')
         if self.y > 3.2:                            # already in the north corridor
             path = []
         elif self.side is None:                     # from the start cell (only in separate tests)
@@ -310,7 +310,7 @@ class TR(Base):
             path = [(XT, -3.22, U), (-3.9, -3.85, U), (-4.70, -3.6, U), (-4.70, 2.7, U), (-4.2, 3.5, 0.6), (-1.9, 3.95, 0.0)]
         elif self.side == 'S':
             yield from self.pass_gate()
-            path = [(XT, 1.6, U), (-3.48, 2.9, U), (-3.55, 3.62, 0.8), (-1.9, 3.95, 0.0)]      # xoay cach goc L1 (-3, 3) hon 0.5 m
+            path = [(XT, 1.6, U), (-3.48, 2.9, U), (-3.55, 3.62, 0.8), (-1.9, 3.95, 0.0)]      # turn more than 0.5 m away from the L1 corner (-3, 3)
         else:
             path = [(-3.36, 1.6, D), (-3.42, 2.9, D), (-3.55, 3.62, -0.8), (-1.9, 3.95, 0.0)]
         self.side = 'N'
@@ -320,26 +320,26 @@ class TR(Base):
         self.fork = -math.pi / 2                    # mo nia
         self.stop()
         if not self.mandate():
-            self.say('cho lenh lay Mustika')
+            self.say('waiting for the Mustika mandate')
             yield from self.until(self.mandate, patience)
             if not self.mandate():
-                self.say('chua co lenh lay bong, bo')
+                self.say('no mandate for the ball yet, skipping')
                 return False
         for k in range(3):
             yield from self.until(lambda: self.see.ball(still=0.15) or self.see.no_ball(), 2.5)
             b = self.see.ball(still=0.0)
             if b is None or b[2] > BZ + 0.05:
-                self.say('khong con bong tren tru')
+                self.say('no ball left on the pole')
                 return False
             t = self.t
             while self.rival():                     # the opponent TR went in first: stay outside, do not compete
                 self.stop(); yield
                 if self.t - t > 8.0 or self.see.no_ball():
-                    self.say('doi thu lay bong truoc')
+                    self.say('the opponent takes the ball first')
                     return False
             bx, by = b[0], b[1]
             if (yield from self.watch(self.ball_scoop(bx, by, 0.0, b[2], 0.10, amax=4.0), lambda: self.x < -0.88 and self.rival())):
-                self.say('doi thu toi gan bong, lui ra')
+                self.say('opponent close to the ball, backing off')
                 yield from self.par(self.go([out], tol=0.05, vmax=1.0), self.arm(x=0.12, half=0.13, wait=False))
                 continue
             t = self.t
@@ -347,19 +347,19 @@ class TR(Base):
             yield from self.until(got, 0.8)
             if got():
                 break
-            self.say('do bong hut, lam lai')
+            self.say('missed ball, trying again')
             self.loaded, self.soft = False, None
             yield from self.arm(half=0.14, timeout=0.5)
             yield from self.par(self.go([out], tol=0.04, vmax=1.0), self.arm(z=0.36, x=0.12, half=0.13, wait=False))
         else:
             return False
-        self.say('da lay Mustika')
+        self.say('took the Mustika')
         yield from self.par(self.go([(-1.7, 3.95, 0.0), (-2.9, 3.95, 0.0), (-3.72, 3.66, -0.9), (-3.50, 3.0, D, 1.5), (-3.50, 0.9, D)], tol=0.06, ytol=0.05, vend=0.8, vmax=1.9, amax=1.6, alpha=3.5, wmax=2.0),
                             self.seq(self.until(lambda: self.x < -1.1, 4.0), self.arm(z=0.30, x=0.20, tol=0.03, vx=0.35, vz=0.35, timeout=4.0)))      # an arm moving at 0.6 m/s is enough to throw the ball off the 4 nubs
         if self.see.ball(still=0.0) is None:
             yield from self.until(lambda: self.see.ball(still=0.0), 0.5)
             if self.see.ball(still=0.0) is None:
-                self.say('roi mat bong doc duong')
+                self.say('lost the ball on the way')
                 self.loaded, self.soft = False, None
                 return False
         if not self.free():                         # BR still has blocks to take from the Transfer: wait on the ramp
@@ -368,21 +368,21 @@ class TR(Base):
         yield from self.go([(-3.52, -0.05, D, 1.1), (me[0], me[1], D)], tol=0.02, ytol=0.03, vmax=1.3, amax=1.8)
         yield from self.par(self.go([me], tol=0.008, ytol=0.012, vmax=0.8, amax=1.5, alpha=5.0, wmax=1.5),
                             self.seq(self.arm(z=HZ - FORK_UP, x=HT - FORK_X, tol=0.006, vx=0.35, vz=0.35, timeout=4.0)))
-        self.say('cho BR nhan bong')
+        self.say('waiting for BR to take the ball')
         yield from self.until(lambda: self.see.ball(still=0.15), 0.5)
         a = self.see.ball(still=0.0)                # ball height while it is in the cradle and not yet hidden by BR's arm
         # vision only (no communication): BR has stood still in front long enough -> its fingers have gripped the ball
         seen, last, said, left, near = [None], [None], [self.t], [self.t], [None]
         # TR's arm and the ball hide BR almost completely: only its south side is visible and the centre of the point cluster moves to y = -2.00 (gd: waited forever without letting go). When standing at HOME it is y = -1.12, so no confusion
         here = lambda q: -0.45 < q[1] - HB[1] < 0.17
-        che = os.environ.get('CHE_BR') == '1'       # for testing only: reproduce the measurement error of match gd (only the south side of BR visible)
+        che = os.environ.get('HIDE_BR') == '1'       # for testing only: reproduce the measurement error of match gd (only the south side of BR visible)
         def taken():
             q = self.see.mate()
             if che and q and abs(q[1] - HB[1]) < 0.17:
                 q = (q[0] - 0.4, q[1] - 0.39)
             if self.t - said[0] > 2.0:
                 said[0] = self.t
-                self.say('cho BR: thay BR o %s, xe lech %.0f mm, bong %s' % (q and '(%.2f %.2f)' % tuple(q[:2]), 1000 * math.hypot(self.x - me[0], self.y - me[1]), 'con' if self.see.ball(still=0.0) else 'khuat (nhin xuyen %d)' % self.see.emp))
+                self.say('waiting for BR: BR seen at %s, robot off %.0f mm, ball %s' % (q and '(%.2f %.2f)' % tuple(q[:2]), 1000 * math.hypot(self.x - me[0], self.y - me[1]), 'visible' if self.see.ball(still=0.0) else 'hidden (seen through %d)' % self.see.emp))
             if q and here(q):
                 near[0] = near[0] or self.t
             elif near[0] and self.t - near[0] < 1.5:
@@ -403,7 +403,7 @@ class TR(Base):
         while not ok and (self.remain() > 12.0 or self.t - t0 < 8.0):
             yield from self.until(lambda: taken() or self.t - left[0] > 1.0, max(1.0, min(20.0, self.remain() - 12.0)))
             if self.t - left[0] > 1.0:              # cradle empty and BR gone: it pulled the ball out itself
-                self.say('BR da mang bong di')
+                self.say('BR left with the ball')
                 ok = True
                 break
             if not taken():
@@ -415,13 +415,13 @@ class TR(Base):
             yield from self.until(lambda: self.see.b and self.see.b[4] > t + 0.12, 0.6)
             b = self.see.ball(still=0.0)
             ok = a[2] - b[2] < 0.013 if a and b else seen[0] is not None and self.t - seen[0] > 2.6
-            self.say('BR nhin thay o (%.2f %.2f), ha nia 30 mm bong tut %s mm: %s' % (*(self.see.mate() or (0, 0))[:2], '%.0f' % (1000 * (a[2] - b[2])) if a and b else '?', 'BR da giu' if ok else 'chua giu'))
+            self.say('BR seen at (%.2f %.2f), cradle lowered 30 mm, ball dropped %s mm: %s' % (*(self.see.mate() or (0, 0))[:2], '%.0f' % (1000 * (a[2] - b[2])) if a and b else '?', 'BR holds it' if ok else 'not held'))
             if not ok:
                 yield from self.arm(z=HZ - FORK_UP, tol=0.006, vz=0.3, timeout=0.8)
                 if a and b:
                     seen[0] = None
         if not ok:
-            self.say('BR khong toi nhan bong')
+            self.say('BR did not come for the ball')
             return False                            # do not let go: a dropped ball costs the turn (rule 6.2)
         self.loaded, self.soft = False, None
         yield from self.arm(half=0.125, timeout=0.5)
@@ -429,7 +429,7 @@ class TR(Base):
         yield from self.go([(-3.52, me[1] + 0.05, D), (-3.50, -0.28, D)], tol=0.05, ytol=0.05, vend=0.5, vmax=2.0)
         self.fork = 0.0
         self.arm_later(z=0.24, x=0.12)
-        self.say('da trao Mustika')
+        self.say('handed over the Mustika')
         return True
 
     def rival(self):
@@ -446,14 +446,14 @@ class TR(Base):
         want = {1: ((1, 1), (1, 3)), 2: ((2, 0), (2, 4)), 3: ((0, 4), (0, 2)), 4: ((0, 0), (3, 3)), 6: ((0, 0),), 7: ((3, 3),), 8: ((4, 2), (4, 4)), 9: ((2, 0) if self.m > 0 else (2, 4),), 10: ((3, 1),)}[i]          # 10: the only spare block whose colours are split along the arm (can be flipped)
         gone = [q for q in want if self.see.at(K[q]['x'], K[q]['y'], r=0.14, still=0.0) is None]
         if gone:
-            self.say(f'S{i}: khoi Sky da bi lay mat, bo chuyen: ' + ' '.join(f'{q}->{self.see.sky_near(K[q]["x"], K[q]["y"])}' for q in gone))
+            self.say(f'S{i}: Sky block already taken, skipping the trip: ' + ' '.join(f'{q}->{self.see.sky_near(K[q]["x"], K[q]["y"])}' for q in gone))
             return
         if self.side is None:                       # let BR come out first, then drive along the south wall
             yield from self.wait(0.35)
             via = [(-3.4, -5.12, 0.0)]
         elif self.side == 'N' and (i in (8, 9) or not self.free() and self.mate_far()):      # BR needs a long time to clear the Transfer: go back down the ramp and around the west corridor
             via = [(-3.42, 2.75, D), (-4.70, 2.55, D), (-4.70, -4.0, -0.5)]
-            self.say('di vong hanh lang tay')
+            self.say('going around the west corridor')
         elif self.side == 'N':
             yield from self.pass_gate()
             via = [(XT, -1.6, D), (XT, -3.35, D)]
@@ -461,7 +461,7 @@ class TR(Base):
             self.arm_later(z=0.24, x=0.12)
             yield from self.go([(XT, -3.22, U)], tol=0.08, ytol=0.08, vend=1.2, vmax=3.0)
             via = [(-3.30, -3.70, 0.8)]
-        if i == 1 and os.environ.get('THIEU'):     # for testing only: pretend this pair lost one block
+        if i == 1 and os.environ.get('LOSE_BLOCK'):     # for testing only: pretend this pair lost one block
             A = self.look(K[want[0]])
             yield from self.sky_grab(A['x'], A['y'], 0.0, 0.80, via=[*via, (-2.0, -4.3, 0.0)], vmax=VT, amax=AM_S)
             self.sh = 0.0
@@ -504,26 +504,26 @@ class TR(Base):
         if i in (8, 9):
             # the robot stops on the 0.45 step (front wheels not yet on the Transfer), so every height gets an extra 0.15
             yield from self.place_sky(*TX, U, 0.25, path=[(XT, -3.30, U), (XT, -2.75, U)], reach=0.56, high=0.49, late=0.32, wide=0.05, vmax=1.5)
-            self.say('da xep Sky thua')
+            self.say('placed spare Sky')
             yield from self.arm(z=0.45, tol=0.05)
             yield from self.arm(x=0.12, tol=0.05)
             return
         if not self.free():
             self.stop(); yield from self.until(self.free, 6.0)
             if not self.free():
-                self.say('cho Transfer: ' + self.see.tell(*TE) + ' | ' + self.see.tell(*TS))
+                self.say('waiting for Transfer: ' + self.see.tell(*TE) + ' | ' + self.see.tell(*TS))
                 # a dropped Sky block lies between the two spots: nobody can clear it, so as long as the inner Sky spot is free, place there
                 yield from self.until(lambda: self.free() or self.see.clear(*TS) and self.see.at(*TE, r=0.21, still=0.0) is None and self.see.height(*TE, r=0.12) < 0.85, 999.0)
         if i <= 4 and self.held(SB / 2) and self.j('right_upper_joint') < SB / 2 - 0.021:      # the upper fingers closed completely: the upper block is not in the hand
             self.short += 1
-            self.say('cap Sky chi co mot khoi (ngon tren %.3f)' % self.j('right_upper_joint'))
+            self.say('Sky pair has only one block (upper finger %.3f)' % self.j('right_upper_joint'))
         self.soft = (6.5, 5.5, 5.0)                 # lower gently: braking the arm at 9 m/s2 made a single Sky block slip 9 mm, twist 12 degrees and fall (p2 blue)
         if MPC:
             yield from self.put_turn(*TS, U, carry=0.24, hold=0.10, path=[(XT, -3.30, U), (XT, -2.6, U)], reach=0.47, late=0.32, sky=True)
         else:
             yield from self.place_sky(*TS, U, 0.10, path=[(XT, -3.30, U), (XT, -2.6, U)], reach=0.47, high=0.34, late=0.32, wide=0.05, quick=SKYN, clear=0.035 if SKYN else 0.05)       # lower the arm only after the last step: when the robot pitches the block hits the chassis
         self.soft = None
-        self.say('da dat cap Sky')
+        self.say('placed Sky pair')
         yield from self.par(self.go([(XT, -2.13, U)], tol=0.04, ytol=0.05), self.arm(z=0.24, x=0.12, wait=False))      # back off and retract the arm so BR can take it
 
 
@@ -589,7 +589,7 @@ class BR(Base):
         if v < 0.15:
             if self.wait0 is None or self.t - self.waitl > 1.0:
                 self.wait0 = self.t
-                self.log('dung nhuong duong: doi thu cach %.2f m' % d)
+                self.log('giving way: opponent %.2f m away' % d)
             self.waitl = self.t
             w = self.t - self.wait0
             return 0.3 if w > 4.0 and d > 0.85 or w > 8.0 else 0.0
@@ -630,7 +630,7 @@ class BR(Base):
         """Path to fetch goods on the Transfer. From far away, enter along the west edge of L1 (across the arm) and grip while the robot reverses (MPC): way = the side the robot is moving to (+1: its left)."""
         path = self.back()
         y = path[-1][1] if path else self.y
-        if not MPC or not NHANH or abs(y - q[1]) < 0.42 or math.hypot(q[0] - TE[0], q[1] - (TE[1] + TS[1]) / 2) > 0.45:
+        if not MPC or not FAST_GRIP or abs(y - q[1]) < 0.42 or math.hypot(q[0] - TE[0], q[1] - (TE[1] + TS[1]) / 2) > 0.45:
             return path, {}
         s = 1.0 if y > q[1] else -1.0
         away = (inb[0][1] - q[1]) * s > 0.2                     # after gripping go back the way it came: the robot reverses at once
@@ -642,7 +642,7 @@ class BR(Base):
         hang = lambda: MPC and self.x < -2.10 and abs(self.y - TE[1]) > 0.50 and abs(wrap(self.yaw - P)) < 0.15 and (self.see.at(*TE, r=0.21, still=0.30) or self.see.at(*TS, still=0.25))
         yield from self.watch(go, hang)
 
-    # ---------- chon viec ----------
+    # ---------- choosing work ----------
     def level(self, k):
         return 0.9 if k.startswith('L2') else 0.6
 
@@ -674,7 +674,7 @@ class BR(Base):
         """The opponent is on our half of L2 (came to flip a Sky): wait until it leaves, then climb."""
         mine = lambda: k.startswith('L2') and self.foe_on_l2() and self.see.foe('BR')[0] < 0.45
         if mine():
-            self.stop(); self.log('nhuong duong tren L2')
+            self.stop(); self.log('giving way on L2')
             yield from self.until(lambda: not mine(), 8.0)
 
     def flip_target(self):
@@ -696,7 +696,7 @@ class BR(Base):
 
     def patrol(self, work):
         """No work left: patrol along the west edge of L1 with the camera facing the field to read the tower colours and see the opponent; return HOME at once when there is work."""
-        self.log('het viec: di tuan, nhin mau cac thap')
+        self.log('no work left: patrolling, reading tower colours')
         lap = [(-2.30, -1.75, 0.0), (-2.30, -0.16, 0.0), (-2.30, 1.75, 0.0), (-2.30, -0.16, 0.0), (-2.30, -1.12, 0.0)]
         def tour():
             for p in lap:
@@ -710,14 +710,14 @@ class BR(Base):
         # entering the field: climb the stairs, through the Transfer opening, back onto L1
         yield from self.par(self.go([(-4.05, -4.65, 0.5), (-3.5, -3.85, U), (-3.5, -1.33, U), self.HOME], tol=0.05, ytol=0.04, vmax=3.0, amax=self.AM),
                             self.arm(z=0.24, x=0.12, half=0.245, wait=False))
-        self.log('san sang tren L1')
+        self.log('ready on L1')
         duel, mess, idle = False, self.t, self.t
         while True:
             if not duel and self.see.duel():        # there is an opponent (not visible from the BR start cell, only from the field): take the shared cells first and leave the private L1 cells for later; the teams start from opposite sides
                 duel = True
                 c = ['C_S', 'C_N'] if self.m > 0 else ['C_N', 'C_S']
                 self.order = self.skyo = ['L2S', 'L2N', 'L2S2', 'L2N2', c[0], 'L1S', 'L1N', c[1]]      # shared cell meant for the opponent goes last: two BRs carrying columns there would push each other
-                self.log('co doi thu: doi thu tu xay')
+                self.log('opponent present: new cell order')
             self.recheck()
             nxt = None if os.environ.get('FORCE') else self.free_site()
             need = sorted((k for k in self.skyo if self.stage[k] == 1), key=lambda k: not self.way_ok(k))      # leave it for later if a dead opponent robot blocks the way
@@ -725,11 +725,11 @@ class BR(Base):
             if not e and nxt and self.t - idle > 3.0 and (self.see.mate() is None or math.hypot(self.see.mate()[0] - TE[0], self.see.mate()[1] - TE[1]) > 1.2):
                 e = self.see.at(*TE, r=0.21, still=0.0)          # idle 3 s, TR far away, but perception still says the column is not settled: take it anyway (it once stood still for the whole match)
                 if e:
-                    self.log('cot tren Transfer bao chua yen, van lay')
+                    self.log('column on Transfer reported unsettled, taking it anyway')
             if not e and nxt and self.t - idle > 5.0 and (self.see.mate() is None or math.hypot(self.see.mate()[0] - TE[0], self.see.mate()[1] - TE[1]) > 0.70):
                 e = self.see.at(*TE, r=0.21, still=0.0)          # TR stands right next to it (0.8 m, arm retracted) but the column was nudged and never 'settles': the two robots wait for each other until the end (loat9/10)
                 if e:
-                    self.log('cho lau, cot tren Transfer khong yen (bi xo), van lay')
+                    self.log('long wait, column on Transfer unsettled (nudged), taking it anyway')
             s = self.see.at(*TS, still=0.25)                    # Sky pair; a top < 0.9 means only one block is left
             m = self.see.ball(still=0.45) if self.mandate() else None       # no ball can be there before the mandate: what TR holds is an Earth column
             f = None
@@ -737,7 +737,7 @@ class BR(Base):
             if s or not q or not need:
                 mess = self.t
             elif self.t - mess > 3.0:   # blocks on the Transfer for 3 s that never measure as settled: the Sky pair toppled and the two blocks lie side by side; take the one still standing
-                self.log('Transfer lon xon (co khoi Sky roi canh ben), lay chong dang dung noc %.2f' % q[2])
+                self.log('Transfer messy (stray Sky block next to it), taking the standing stack, top %.2f' % q[2])
                 s = q
             mt = self.see.mate()
             if m and abs(m[0] - HB[0]) < 0.035 and abs(m[1] - HB[1]) < 0.035 and m[2] > 0.75 and mt and math.hypot(mt[0] - TB[0], mt[1] - TB[1]) < 0.30 and self.remain() > 10.0:
@@ -746,7 +746,7 @@ class BR(Base):
                 yield from self.do_sky(s, need[0])
             elif e and nxt:
                 yield from self.do_earth(nxt)
-            elif need and not s and self.see.at(*TX, still=0.40) and self.remain() > 11.0:      # cap Sky du phong cua TR
+            elif need and not s and self.see.at(*TX, still=0.40) and self.remain() > 11.0:      # TR's spare Sky pair
                 yield from self.do_sky(self.see.at(*TX, still=0.0), need[0])
             elif need and self.see.loose():                     # a stray Sky block fallen from a pair
                 yield from self.do_sky(self.see.loose(), need[0])
@@ -760,9 +760,9 @@ class BR(Base):
                 continue
             else:
                 if nxt and self.t - idle > 6.0 and self.see.at(*TE, r=0.21, still=0.0):      # a column on the Transfer but still idle: log what is seen
-                    self.log('RANH ma Transfer co cot: e %s s %s nxt %s can %s tang %s vat la %s' % (e, s, nxt, need, self.stage, self.see.junk() if hasattr(self.see, 'junk') else '-'))
+                    self.log('IDLE but column on Transfer: e %s s %s nxt %s need %s stage %s objects %s' % (e, s, nxt, need, self.stage, self.see.junk() if hasattr(self.see, 'junk') else '-'))
                     idle = self.t
-                w = TS[1] if NHANH and (len(need) >= 2 or need and nxt is None) else self.HOME[1]      # about to start the Sky phase: wait right in front of the Sky spot
+                w = TS[1] if FAST_GRIP and (len(need) >= 2 or need and nxt is None) else self.HOME[1]      # about to start the Sky phase: wait right in front of the Sky spot
                 if abs(self.y - w) > 0.15 and abs(self.x - self.HOME[0]) < (0.45 if MPC else 0.25):
                     yield from self.go([(self.HOME[0], w, P)], tol=0.04, ytol=0.04, vmax=2.0, amax=2.5)
                 yield
@@ -771,7 +771,7 @@ class BR(Base):
 
     def do_flip(self, k):
         """Go to an opponent tower and flip its Sky. If the opponent comes close, give up and back away (no fighting, no ramming)."""
-        self.log(f'lat Sky doi thu o {k}')
+        self.log(f'flipping opponent Sky at {k}')
         x, y, yaw, inb = self.tower(k)
         px, py, _ = self.stand(k)
         old, start = self.at, (self.x, self.y, self.yaw)
@@ -787,12 +787,12 @@ class BR(Base):
         self.at = None
         go = self.par(self.go([*path, self.pose_for(x, y, yaw, RF)], tol=0.02, ytol=0.015, vmax=2.6, amax=self.AM), self.arm(z=0.80, x=0.12, half=0.145, wait=False))
         if (yield from self.watch(go, danger)):
-            self.log('doi thu toi gan, lui ve')
+            self.log('opponent close, backing off')
             self.calm = self.t + (4.0 if self.m > 0 else 7.0)
             w = [q for q in reversed(inb) if q[0] < self.x - 0.15]        # waypoints already passed
             if old and not old.startswith('L2'):            # leaving an L1 cell, still on the return path of the old cell: finish that path (cutting straight to HOME hits the L2 tower)
                 pts, n = [start, *path], len(self.SITE[old][2])
-                def off(i):                                  # khoang cach toi doan i -> i+1
+                def off(i):                                  # distance to segment i -> i+1
                     (ax, ay), (bx, by) = pts[i][:2], pts[i + 1][:2]
                     u = max(0.0, min(1.0, ((self.x - ax) * (bx - ax) + (self.y - ay) * (by - ay)) / ((bx - ax) ** 2 + (by - ay) ** 2 + 1e-9)))
                     return math.hypot(self.x - ax - u * (bx - ax), self.y - ay - u * (by - ay))
@@ -806,7 +806,7 @@ class BR(Base):
             yield from self.until(lambda: self.see.color_seen(x, y)[1] > t, 0.8)
             c, tc, mine = self.see.color_seen(x, y)
             if tc > t and c == 1 or tc <= t and mine:
-                self.log(f'{k} ' + ('dang la mau minh, khong lat' if tc > t else 'khong doc duoc mau, bo qua'))
+                self.log(f'{k} ' + ('already our colour, not flipping' if tc > t else 'colour unreadable, skipping'))
                 if tc > t:
                     self.see.placed(x, y)
                 self.skip[k] = self.t + (3.0 if tc > t else 12.0)
@@ -816,7 +816,7 @@ class BR(Base):
         yield from self.leave(x, y, yaw, RF, 0.05)
         if ok:
             self.see.placed(x, y)
-        self.log(f'da lat {k}' if ok else f'hut khi lat {k}')
+        self.log(f'flipped {k}' if ok else f'missed while flipping {k}')
 
     def recheck(self):
         """A cell marked 'failed' whose column still stands with both blocks: use it again. A column leaning in the hand sways for more than 1 s after release, and the lidar had not recognised it yet (top 0.00);
@@ -827,20 +827,20 @@ class BR(Base):
                 q = self.see.at(x, y, r=0.10, still=0.6)
                 if q and abs(q[2] - self.level(k) - 0.70) < 0.04:
                     self.stage[k] = 1                       # already reported to the referee when placed
-                    self.log(f'cot {k} van dung yen o ({q[0]:.3f} {q[1]:.3f}), dung tiep')
+                    self.log(f'column {k} still stands at ({q[0]:.3f} {q[1]:.3f}), using it again')
 
     def slow_turn(self, k, inb):
         """Carrying goods up L2: the turn before the step is at x = -2.25 when the legs start extending. Measured 163 times: median lateral speed 1.0 m/s; one run at 1.6 m/s slid 20 cm past, the robot dived, a wheel caught the L2 edge and it tipped (loat9/02)."""
         return [(*inb[0][:3], 1.1), *inb[1:]] if k.startswith('L2') else inb
 
     def do_earth(self, k):
-        self.log(f'lay cot Earth cho {k}')
+        self.log(f'taking Earth column for {k}')
         (sx, sy), yaw, inb = self.SITE[k]
         q = self.see.at(*TE, r=0.21) or TE
         path, w = self.sweep(q, 0.825, inb)
-        yield from self.reach_col(q[0], q[1], P, path=path, reach=0.825, turn=self.TURN[k], lat0=0.022, vmax=3.0, amax=self.AM, fast=NHANH, abrake=3.6, **w)
+        yield from self.reach_col(q[0], q[1], P, path=path, reach=0.825, turn=self.TURN[k], lat0=0.022, vmax=3.0, amax=self.AM, fast=FAST_GRIP, abrake=3.6, **w)
         if not self.held(EB / 2):
-            self.log('hut cot Earth, thu lai')
+            self.log('missed Earth column, retrying')
             yield from self.release(); yield from self.unhand()
             return
         self.see.took(*TE)
@@ -852,7 +852,7 @@ class BR(Base):
             here = (sx, sy)
             if (yield from self.watch(place(inb), lambda: self.x < -1.75 and (self.see.height(*here) > 0 or self.foe_near(k, 1.5)))):
                 n = self.free_site(but=k)
-                self.log(f'{k} da bi chiem, doi sang {n}')
+                self.log(f'{k} already taken, switching to {n}')
                 self.sh = 0.0
                 if n:
                     k = n; self.at = k
@@ -869,17 +869,17 @@ class BR(Base):
         top = self.see.height(sx, sy, r=0.12)
         if abs(top - self.level(k) - 0.70) > 0.04:          # column fallen: do not bring a Sky here any more
             self.stage[k] = 9
-            self.log(f'cot {k} hong (noc {top:.2f}), bo o nay')
+            self.log(f'column {k} failed (top {top:.2f}), giving up this cell')
             return
-        self.log(f'da dat Earth {k}')
+        self.log(f'placed Earth {k}')
 
     def do_sky(self, s, a):
         """One Sky block per trip: regripping the second block at 1.0 m makes the robot taller than 1200 mm (rule 11.7)."""
-        self.log(f'lay Sky cho {a}')
+        self.log(f'taking Sky for {a}')
         path, w = self.sweep(s, 0.86, self.SITE[a][2])
         yield from self.reach_sky(s[0], s[1], P, n=1, path=path, reach=0.86, turn=self.TURN[a], lat0=0.022, vmax=3.0, amax=self.AM, fast=False, z=0.30 if len(s) > 2 and s[2] > 0.9 else 0.10, **w)
         if not self.held(SB / 2):
-            self.log('hut Sky, thu lai')
+            self.log('missed Sky, retrying')
             yield from self.release(); yield from self.unhand()
             return
         self.see.took(s[0], s[1])
@@ -891,7 +891,7 @@ class BR(Base):
         yield from self.place_sky(ax, ay, ya, 0.80, path=ia, reach=RS, sh=0.8 * self.SH[a], high=0.89, clear=0.075, over=0.03, late=9.0, wide=0.045, vmax=3.0, amax=self.AM, **self.SLOW)
         self.at = a; self.stage[a] = 2; self.see.placed(ax, ay)
         self.tell(a, 3)
-        self.log(f'da dat Sky {a}')
+        self.log(f'placed Sky {a}')
         yield from self.leave(ax, ay, ya, RS, 0.05)
         self.arm_later(z=0.24, x=0.12)              # lower the arm before going down a step (rule 11.7); low enough not to block the lidar's view of the ball on the Transfer
 
@@ -912,7 +912,7 @@ class BR(Base):
                             self.seq(ready, self.slide_in(m[0], m[1], P, z, half, lat0=0.010)))
         # LEFT finger (stiff, 3 nubs) in place first, then the right finger (force controlled): if the right finger touches first it pushes the loose ball 5 cm in the cradle and TR 1 cm,
         # the ball is then held only at the edge and flies out when BR turns (match or, red: right finger 0.081 instead of 0.105)
-        # close SLOWLY: at 0.6 m/s the nubs kick the ball 28 mm back and 45 mm up, it does not settle between the 3 nubs (measured with vet_bong.py) and slips out on the way
+        # close SLOWLY: at 0.6 m/s the nubs kick the ball 28 mm back and 45 mm up, it does not settle between the 3 nubs (measured with ball_trace.py) and slips out on the way
         self.loaded = True
         yield from self.ease('gl', half[0], RB + 0.012, 0.30)
         yield from self.ease('gl', RB + 0.012, RB - 0.001, 0.06)
@@ -921,17 +921,17 @@ class BR(Base):
         yield from self.ease('gr', RB + 0.012, RB - 0.004, 0.06)
         yield from self.wait(0.12)
         ok = self.held(RB) and self.j('right_finger_joint') > RB + 0.0005       # stopped by the ball before the 0.095 target
-        # only then press with full force: the bench cong_cu/ban_thu_kep.py (16 rounds each) shows a shallow press of 0-10 mm loses the ball 16/16, a full press keeps it 16/16
+        # only then press with full force: the bench tools/grip_bench.py (16 rounds each) shows a shallow press of 0-10 mm loses the ball 16/16, a full press keeps it 16/16
         self.gr = RB - 0.03
         yield from self.wait(0.10)
         if not ok:
-            self.log('hut bong, thu lai: ngon %.3f %.3f' % (self.j('left_finger_joint'), self.j('right_finger_joint')))
+            self.log('missed ball, retrying: fingers %.3f %.3f' % (self.j('left_finger_joint'), self.j('right_finger_joint')))
             yield from self.release(); yield from self.unhand()
             yield from self.go([self.HOME], tol=0.08, ytol=0.05, vmax=2.0, amax=self.AM)      # back off completely so TR can see that the ball is not held
             return
         # hold still until TR has opened its fingers and backed away
         yield from self.until(lambda: (self.see.mate() or (0, 9))[1] > TB[1] + 0.20, 8.0)
-        self.log('da nhan Mustika, mang toi tru giua')
+        self.log('received the Mustika, taking it to the centre pole')
         self.soft = (3.0, 2.5, 3.0, 3.0)            # carrying the ball: gentle body lift, arm lift and extension, any jerk makes the ball slip off the 4 nubs
         self.arm_later(z=0.42, x=0.16)
         yield from self.until(lambda: self.j('slide_joint') < 0.35, 0.8)
@@ -946,7 +946,7 @@ class BR(Base):
         t = self.t
         yield from self.until(lambda: self.see.in_hand(t + 0.15), 1.2)
         o = self.see.in_hand(t + 0.15)
-        self.log('bong trong tay lech %s' % ('(%+.0f %+.0f %+.0f) mm, ngon %.3f %.3f' % (*(1000 * q for q in o), self.j('left_finger_joint'), self.j('right_finger_joint')) if o else 'khong thay'))
+        self.log('ball in hand off by %s' % ('(%+.0f %+.0f %+.0f) mm, fingers %.3f %.3f' % (*(1000 * q for q in o), self.j('left_finger_joint'), self.j('right_finger_joint')) if o else 'not seen'))
         dx, dy, dz = o or (0.0, 0.0, 0.0)
         self.sh = clamp(-dy, -0.02, 0.02) if abs(dy) > 0.006 else 0.0
         yield from self.arm(x=0.618 - clamp(dx, -0.06, 0.06), tol=0.004, vx=0.4)      # +8 mm: in 8 measurements the ball always sat 8-15 mm behind the pole centre
@@ -957,7 +957,7 @@ class BR(Base):
         yield from self.unhand()
         self.arm_later(z=0.42, x=0.12)              # lower the arm before going down a step: with the arm up the robot is up to 1.5 m tall (rule 11.7: 1.2 m)
         self.sh = 0.0
-        self.log('da tha Mustika vao tru')
+        self.log('released the Mustika on the pole')
 
     def tower(self, k):
         """Sky placing spot: aim at the real centre of the existing tower (at most 7 cm from the design position)."""

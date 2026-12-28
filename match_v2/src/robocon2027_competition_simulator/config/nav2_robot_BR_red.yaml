@@ -15,8 +15,8 @@ amcl:
     tf_broadcast: true
     transform_tolerance: 0.5
 
-    min_particles: 100   # Giam tu 500 xuong 100
-    max_particles: 500  # Giam tu 2000 xuong 500
+    min_particles: 100   # Reduced from 500 to 100
+    max_particles: 500  # Reduced from 2000 to 500
     max_beams: 60
 
     laser_model_type: likelihood_field

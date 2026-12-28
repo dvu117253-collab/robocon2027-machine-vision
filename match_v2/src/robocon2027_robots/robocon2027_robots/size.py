@@ -3,9 +3,9 @@ Shared by the controller (lift limit) and the referee (measured from the true jo
 import math
 
 LMAX, WMAX, HMAX = 1.400, 1.000, 1.200
-MARGIN = 0.005                                    # bo dieu khien giu thap hon luat bao nhieu
+MARGIN = 0.005                                    # margin the controller keeps below the rule
 TOP = {'TR': 0.405, 'BR': 0.262}                  # top of the gripper fingers above the disc centre
-MAST = 0.685                                      # lidar / camera (co dinh tren than)
+MAST = 0.685                                      # lidar / camera (fixed on the body)
 DISC0 = 0.07                                      # disc centre above the body origin when L = 0
 
 

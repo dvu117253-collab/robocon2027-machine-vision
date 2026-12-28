@@ -17,7 +17,7 @@ def compare(r, what, x, y, small=True, zmax=9.0):
     if L and r.robot in B.p:
         d, k, dx, dy = min(L)
         p = B.p[r.robot]
-        print('[%6.2f] %s NHIN %s (%.3f %.3f) that lech (%+.0f %+.0f) mm %s | tu dinh vi lech (%+.0f %+.0f) mm' % (r.t - r.tstart, r.robot[6:], what, x, y, 1000 * dx, 1000 * dy, k[5:], 1000 * (r.m * p[0] - r.x), 1000 * (p[1] - r.y)), flush=True)
+        print('[%6.2f] %s SEEN %s (%.3f %.3f) true error (%+.0f %+.0f) mm %s | localisation error (%+.0f %+.0f) mm' % (r.t - r.tstart, r.robot[6:], what, x, y, 1000 * dx, 1000 * dy, k[5:], 1000 * (r.m * p[0] - r.x), 1000 * (p[1] - r.y)), flush=True)
 
 
 def tracer(r, q):
@@ -26,7 +26,7 @@ def tracer(r, q):
     n, B = T0, truth(r)
     while True:
         t = r.t - r.tstart
-        if n > t + DT:                              # dong ho vua ve 0 (hieu lenh xuat phat)
+        if n > t + DT:                              # clock just reset to 0 (start signal)
             n = max(T0, t)
         if n <= t < T1:
             n = t + DT - 1e-6; o = ''
@@ -39,7 +39,7 @@ def tracer(r, q):
                     p = B.p[k]; dx, dy = r.m * p[0] - r.x, p[1] - r.y; c, s = math.cos(r.yaw), math.sin(r.yaw)
                     V = [(r.m * v[0] * c + v[1] * s, v[2]) for v in (B.axis(k, q3) for q3 in ((1, 0, 0), (0, 1, 0), (0, 0, 1)))]      # true roll angle around the horizontal axis (0 = flat)
                     v = max(V, key=lambda q2: math.hypot(*q2)); a = math.atan2(v[1], v[0])
-                    o += ' | %s tien %.3f ngang %.3f cao %.3f lan %.1f up %.2f' % (k[5:], c*dx + s*dy, -s*dx + c*dy, p[2] - r.z, (math.degrees(a) + 45) % 90 - 45, B.axis(k, (0, 0, 1))[2])
+                    o += ' | %s fwd %.3f side %.3f up %.3f roll %.1f up %.2f' % (k[5:], c*dx + s*dy, -s*dx + c*dy, p[2] - r.z, (math.degrees(a) + 45) % 90 - 45, B.axis(k, (0, 0, 1))[2])
             print('  T%.2f %.3f %.3f %.3f yaw%.1f p%.1f r%.1f v(%.2f %.2f %.1f) leg %s sl %.2f li %.2f f %.3f %.3f d %.2f %.2f%s' % (t, r.x, r.y, r.z, math.degrees(r.yaw), math.degrees(r.pitch), math.degrees(r.roll), *r.vcmd, ' '.join('%.2f' % l for l in r.legs), r.j('slide_joint'), r.j('lift_joint'), r.j('left_finger_joint'), r.j('right_finger_joint'), r.j('left_disc_joint'), r.j('right_disc_joint'), o), flush=True)
         yield
 
@@ -74,7 +74,7 @@ def watcher(r):
                     mx, at = e, (round(r.t - r.tstart, 2), round(r.x, 2), round(r.y, 2))
             if r.t > ntf + 60:
                 ntf = r.t
-                print('[%6.2f] %s sai so tu dinh vi luc dung/cham: tb %.1f mm, max %.1f mm %s | sua lon nhat %.0f mm, %d lan quet, IMU mat %d lan, dai nhat %.0f ms' % (r.t - r.tstart, r.robot[6:], 1000 * sx / max(n, 1), 1000 * mx, at, 1000 * r.fixmax, r.fixes, r.ins.lost, 1000 * r.ins.gap), flush=True)
+                print('[%6.2f] %s localisation error when still/slow: mean %.1f mm, max %.1f mm %s | largest correction %.0f mm, %d scans, IMU lost %d times, longest %.0f ms' % (r.t - r.tstart, r.robot[6:], 1000 * sx / max(n, 1), 1000 * mx, at, 1000 * r.fixmax, r.fixes, r.ins.lost, 1000 * r.ins.gap), flush=True)
         hold = r.loaded and r.robot in B.p
         still = abs(r.L.v) < 0.03 and abs(r.S.v) < 0.03 and abs(r.j('left_disc_joint') - r.spin) < 0.02
         if not hold or abs(r.j('left_disc_joint') - r.spin) > 0.1:
@@ -98,7 +98,7 @@ def watcher(r):
                     o = ref[k]; d = math.dist(q, o[0]); a = max(ang(u, o[1]), ang(f, o[2]))
                     o[3] = o[3] + 1 if a > 6 or (d > 0.012 and r.t - slow > 0.15) else 0
                     if o[3] >= 2:
-                        print('[%6.2f] TROI %s %s: %.0f mm (%+.0f %+.0f %+.0f) xoay %.0f do | xe (%.2f %.2f %.2f) p%.1f r%.1f v(%.1f %.1f %.1f) tay %.2f/%.2f' % (
+                        print('[%6.2f] DRIFT %s %s: %.0f mm (%+.0f %+.0f %+.0f) rotated %.0f deg | robot (%.2f %.2f %.2f) p%.1f r%.1f v(%.1f %.1f %.1f) arm %.2f/%.2f' % (
                             r.t - r.tstart, r.robot[6:], k[5:], d*1000, *[1000*(i-j) for i, j in zip(q, o[0])], a, r.x, r.y, r.z, math.degrees(r.pitch), math.degrees(r.roll), *r.vcmd, hx, hz), flush=True)
                         ref[k] = [q, u, f, 0]
         yield
@@ -114,9 +114,9 @@ def foes(r):
             p, q, o = B.p[r.robot], B.p[f], r.see.rb.get('foeBR')
             d = math.dist(p[:2], q[:2])
             e = 1000 * math.hypot(o[0] - q[0], o[1] - q[1]) if o else -1
-            print('  FOE %.2f %s xe (%.2f %.2f) doi thu that (%.2f %.2f %.2f) cach %.2f do lech %.0f mm tuoi %.2f | do duoc %s yen %.0f s vat la %s' % (r.t - r.tstart, r.robot[6:], r.m * p[0], p[1], r.m * q[0], q[1], q[2], d, e, r.t - o[3] if o else -1, (round(r.m * o[0], 2), round(o[1], 2)) if o else None, r.see.foe_idle(), [(round(a, 1), round(b, 1)) for a, b in r.see.junk()]), flush=True)
+            print('  FOE %.2f %s robot (%.2f %.2f) true opponent (%.2f %.2f %.2f) distance %.2f error %.0f mm age %.2f | measured %s still %.0f s objects %s' % (r.t - r.tstart, r.robot[6:], r.m * p[0], p[1], r.m * q[0], q[1], q[2], d, e, r.t - o[3] if o else -1, (round(r.m * o[0], 2), round(o[1], 2)) if o else None, r.see.foe_idle(), [(round(a, 1), round(b, 1)) for a, b in r.see.junk()]), flush=True)
             if d < 0.85 and near >= 0.85:
-                print('[%6.2f] %s hai BR cham nhau: cach %.2f, xe (%.2f %.2f) doi thu (%.2f %.2f)' % (r.t - r.tstart, r.robot[6:], d, r.m * p[0], p[1], r.m * q[0], q[1]), flush=True)
+                print('[%6.2f] %s the two BRs touch: distance %.2f, robot (%.2f %.2f) opponent (%.2f %.2f)' % (r.t - r.tstart, r.robot[6:], d, r.m * p[0], p[1], r.m * q[0], q[1]), flush=True)
             near = d
         yield
 
@@ -131,7 +131,7 @@ def held(r):
         p, up, _ = _rel(B, r.robot, k)
         if abs(p[0] - xc) < 0.13 and abs(p[1]) < 0.13 and abs(p[2] - zd) < 0.16 and (best is None or abs(p[2] - zd) < best[0]):
             best = (abs(p[2] - zd), k, p, up)
-    return '?' if best is None else '%+.0f cao %.3f nghieng %.1f %s' % (1000 * (best[2][0] - xc), best[2][2], math.degrees(math.atan2(best[3][0], abs(best[3][2]))), best[1][5:])
+    return '?' if best is None else '%+.0f height %.3f tilt %.1f %s' % (1000 * (best[2][0] - xc), best[2][2], math.degrees(math.atan2(best[3][0], abs(best[3][2]))), best[1][5:])
 
 
 def halted(r):
@@ -148,7 +148,7 @@ def halted(r):
     p2, up = B.p[r.robot][:3], B.axis(r.robot, (0, 0, 1))[2]
     arm = max(abs(r.joints[k] - j1[k]) for k in ('lift_joint', 'slide_joint', 'left_finger_joint', 'right_finger_joint'))
     leg = max([abs(r.joints[k] - j1[k]) for k in j1 if 'leg' in k or 'axle' in k and 'wheel' not in k] or [0.0])
-    print('[%6.2f] DUNG %s tai (%.2f %.2f %.2f): dang %.2f m/s, dung trong %.2f s / %.2f m | 5 s sau: troi %.0f mm, tay %.0f mm, chan %.0f mm, nghieng %.1f do' % (
+    print('[%6.2f] STOP %s at (%.2f %.2f %.2f): was %.2f m/s, stopped in %.2f s / %.2f m | 5 s later: drift %.0f mm, arm %.0f mm, legs %.0f mm, tilt %.1f deg' % (
         r.t - r.tstart, r.robot[6:], r.m * p2[0], p2[1], p2[2], v0, r.halt[3], math.dist(p0, p1), 1000 * math.dist(p1, p2), 1000 * arm, 1000 * leg, math.degrees(math.acos(max(-1.0, min(1.0, up))))), flush=True)
 
 
@@ -168,8 +168,8 @@ def skyrel(r, x, y, what):
     a = (math.degrees(math.atan2(g[1], g[0]) - yr) + 45) % 90 - 45
     E = [(m * p[0] - x, p[1] - y) for n, p in B.p.items() if n.startswith('cube_') and 'sky' not in n and math.hypot(m * p[0] - x, p[1] - y) < 0.2 and p[2] < 1.25 and (p[2] < 0.9 or abs(x) > 0.6)]
     if E:
-        what += ' [chan %+.0f %+.0f]' % (1000 * E[0][0], 1000 * E[0][1])
-    print('[%6.2f] LAT %s %s %s: Sky so voi tam kep doc %+.0f ngang %+.0f cao %+.0f xoay %+.0f | xe lech cho dung %+.0f %+.0f goc %+.1f | ngon %.3f %.3f %.3f' % (
+        what += ' [legs %+.0f %+.0f]' % (1000 * E[0][0], 1000 * E[0][1])
+    print('[%6.2f] FLIP %s %s %s: Sky vs grip centre along %+.0f side %+.0f up %+.0f rotated %+.0f | robot vs stand %+.0f %+.0f yaw %+.1f | fingers %.3f %.3f %.3f' % (
         r.t - r.tstart, r.robot[6:], what, k[5:], 1000 * (p[0] - 0.1 - r.j('slide_joint')), 1000 * p[1], 1000 * (p[2] - r.j('lift_joint') - 0.21), a,
         1000 * (m * q[0] - r.x), 1000 * (q[1] - r.y), math.degrees(((yr if m > 0 else math.pi - yr) - r.yaw + math.pi) % (2 * math.pi) - math.pi), r.j('left_finger_joint') + 0.15, r.j('right_finger_joint') + 0.15, r.j('right_upper_joint') + 0.15), flush=True)
 
@@ -188,4 +188,4 @@ class Size:
         if L > self.L + 0.005:
             self.L = L; print('[%6.2f] %s DAI %.0f mm' % (t, r.robot[6:], 1000 * L), flush=True)
         if H > self.H + 0.005:
-            self.H = H; print('[%6.2f] %s CAO %.0f mm (tay %.2f, chan %.2f)' % (t, r.robot[6:], 1000 * H, j['lift_joint'] + 0.21, max(j[f'leg{i}_joint'] for i in (1, 2, 3, 4))), flush=True)
+            self.H = H; print('[%6.2f] %s HEIGHT %.0f mm (arm %.2f, legs %.2f)' % (t, r.robot[6:], 1000 * H, j['lift_joint'] + 0.21, max(j[f'leg{i}_joint'] for i in (1, 2, 3, 4))), flush=True)

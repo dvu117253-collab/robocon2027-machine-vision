@@ -1,5 +1,5 @@
 """Ball gripping bench: BR + ball only, same solver / simulation step as the arena, many times faster than real time.
-   python3 cong_cu/ban_thu_kep.py ROUNDS key=value ...      (prints: rounds that held through the whole cycle, offset in the hand)
+   python3 tools/grip_bench.py ROUNDS key=value ...      (prints: rounds that held through the whole cycle, offset in the hand)
 keys: press (right finger target depth beyond the ball surface, m), a (arm acceleration), ab (robot acceleration), mu, dz, sub='old=>new;..' (replace strings in the URDF), v (closing speed)"""
 import math, random, re, subprocess, sys, tempfile, os
 import gz.sim8 as sim
@@ -139,4 +139,4 @@ def trial(seed):
     return st
 r = [trial(100 + i) for i in range(int(K.get('hat', 0)), int(K.get('hat', 0)) + N)]
 ok = sum(q['drop'] is None for q in r)
-print(f"{' '.join(sys.argv[2:]) or 'goc'}: giu {ok}/{N}, qua chu trinh dau {sum(q['drop'] is None or q['drop'] > 7 for q in r)}/{N} | roi luc {sorted(q['drop'] for q in r if q['drop'])} | troi max chu trinh dau mm {[round(q['max']) for q in r if not q['drop']]}")
+print(f"{' '.join(sys.argv[2:]) or 'default'}: held {ok}/{N}, survived the first cycle {sum(q['drop'] is None or q['drop'] > 7 for q in r)}/{N} | dropped at {sorted(q['drop'] for q in r if q['drop'])} | max drift in first cycle mm {[round(q['max']) for q in r if not q['drop']]}")

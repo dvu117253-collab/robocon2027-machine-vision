@@ -16,7 +16,7 @@ BALL_R = 0.105
 
 
 def segment(I):
-    """Anh RGB -> mat na do / xanh / vang (0, 255)."""
+    """RGB image -> red / blue / yellow masks (0, 255)."""
     hsv = cv2.cvtColor(cv2.GaussianBlur(I, (3, 3), 0), cv2.COLOR_RGB2HSV)
     red = cv2.inRange(hsv, (0, 110, 45), (8, 255, 255)) | cv2.inRange(hsv, (171, 110, 45), (180, 255, 255))      # the orange TR arm (hue 14) does not pass
     out = dict(red=red, blue=cv2.inRange(hsv, (105, 110, 40), (130, 255, 255)), yellow=cv2.inRange(hsv, (22, 110, 60), (36, 255, 255)))
@@ -70,7 +70,7 @@ def sky_top(M, view, x, y, yaw, top, h=0.10):
     """Sky block lying with both colours up: direction the red half points to, (+-1, 0) / (0, +-1) along the block axes (less than 45 degrees off the field axes)."""
     a = (yaw + math.pi / 4) % (math.pi / 2) - math.pi / 4
     c, s = math.cos(a), math.sin(a)
-    P = [(x + c * u - s * v, y + s * u + c * v, top) for u, v in ((-h, -h), (h, -h), (h, h), (-h, h))]      # truc ngang cua anh nan = u, truc doc = v
+    P = [(x + c * u - s * v, y + s * u + c * v, top) for u, v in ((-h, -h), (h, -h), (h, h), (-h, h))]      # horizontal axis of the rectified image = u, vertical = v
     q = view.project(P)
     d = None if q is None else halves(M, q)
     if d is None:

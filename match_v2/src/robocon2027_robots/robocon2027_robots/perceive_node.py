@@ -47,11 +47,11 @@ class Perceive(Node):
         self.V = Vision(robot)
         self.V.ins = self.B = PoseBuf()
         self.wait, self.last = {}, {}
-        self.ghi = os.environ.get('DANH_GIA')               # folder for saving image readings for evaluation (not used in a competition)
+        self.ghi = os.environ.get('EVAL_DIR')               # folder for saving image readings for evaluation (not used in a competition)
         self.V.keep, self.n_anh, self.n_quet, self.robot = bool(self.ghi), 0, 0, robot
         q1, qn = QoSProfile(depth=1, reliability=ReliabilityPolicy.BEST_EFFORT), QoSProfile(depth=60)
         self.pub = self.create_publisher(String, f'/{robot}/percept', 5)
-        self.show = self.create_publisher(Image, f'/{robot}/camera/ket_qua', 1)
+        self.show = self.create_publisher(Image, f'/{robot}/camera/result', 1)
         self.create_subscription(PoseStamped, f'/{robot}/pose_est', self.pose, qn)
         self.create_subscription(JointState, f'/{robot}/joint_states', self.js, 1)
         self.create_subscription(PointCloud2, f'/{robot}/scan/points', lambda m: self.put('pc', m), q1)
@@ -103,7 +103,7 @@ class Perceive(Node):
                     self.show.publish(Image(header=m.header, height=m.height, width=m.width, encoding='rgb8', step=3 * m.width, data=D.tobytes()))
 
     def save(self, t, D):
-        with open(f'{self.ghi}/{self.robot}_doc.jsonl', 'a') as f:
+        with open(f'{self.ghi}/{self.robot}_reads.jsonl', 'a') as f:
             for q in self.V.read:
                 f.write(json.dumps(q) + '\n')
         self.V.read.clear()
@@ -123,7 +123,7 @@ class Perceive(Node):
                                 o=json.dumps({c.name: [int(c.full), c.x, c.y, c.yaw, c.top, t - c.t_still, t - c.t_seen, int(getattr(c, 'busy', False)), c.jump] for c in self.V.cells}))
         ok = self.V.scan(t, r)
         if self.V.err:
-            self.get_logger().error('LOI NHAN BIET ' + self.V.err, throttle_duration_sec=5.0)
+            self.get_logger().error('PERCEPTION ERROR ' + self.V.err, throttle_duration_sec=5.0)
             self.V.err = None
         if not ok:
             return

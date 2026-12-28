@@ -370,11 +370,11 @@ def generate_launch_description():
     """Run only the competition world and field objects on Machine 1."""
     package_share = get_package_share_directory('robocon2027_competition_simulator')
     world_file = os.path.join(package_share, 'worlds', 'robocon2027_arena.sdf')
-    if os.environ.get('TOC_DO'):                # simulate slower than real time (e.g. 0.6) so that a slow / busy computer can keep up
+    if os.environ.get('SPEED'):                # simulate slower than real time (e.g. 0.6) so that a slow / busy computer can keep up
         world = open(world_file).read()
-        slow = world.replace('<real_time_factor>1</real_time_factor>', '<real_time_factor>%g</real_time_factor>' % float(os.environ['TOC_DO']), 1)
-        assert slow != world or float(os.environ['TOC_DO']) == 1.0, 'khong tim thay real_time_factor trong ' + world_file
-        world_file = os.path.join(os.environ.get('SAN_TAM', '/tmp'), 'san.sdf')
+        slow = world.replace('<real_time_factor>1</real_time_factor>', '<real_time_factor>%g</real_time_factor>' % float(os.environ['SPEED']), 1)
+        assert slow != world or float(os.environ['SPEED']) == 1.0, 'real_time_factor not found in ' + world_file
+        world_file = os.path.join(os.environ.get('WORLD_DIR', '/tmp'), 'world.sdf')
         open(world_file, 'w').write(slow)
 
     models_path = os.path.join(package_share, 'models')
@@ -389,7 +389,7 @@ def generate_launch_description():
             get_package_share_directory('ros_gz_sim'),
             'launch', 'gz_sim.launch.py',
         )),
-        launch_arguments={'gz_args': ['-r -v 2 ' + ('-s ' if os.environ.get('KHONG_CUA_SO') else ''), world_file]}.items(),
+        launch_arguments={'gz_args': ['-r -v 2 ' + ('-s ' if os.environ.get('HEADLESS') else ''), world_file]}.items(),
     )
 
     # The /clock bridge is started only once, on the Gazebo host.

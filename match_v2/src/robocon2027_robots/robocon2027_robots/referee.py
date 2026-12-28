@@ -27,7 +27,7 @@ class Referee(Node):
         self.mustika = {k: None for k in teams}
         self.bearer = {}                        # which ball is being carried by which team's BR
         self.own = {f'cube_sky_{q["idx"]:02d}': q['own'] for q in sky_blocks().values()}
-        self.own.update({f'cube_sky_{i}': (-1, 0) for i in range(21, 31)})      # blocks set up in advance by the colour flipping test (cong_cu_thu/lat_mau.sh)
+        self.own.update({f'cube_sky_{i}': (-1, 0) for i in range(21, 31)})      # blocks set up in advance by the colour flipping test (an older test script)
         self.clk = self.pc = False
         self.create_subscription(Clock, '/clock', self._clk, 5)
         self.pub = self.create_publisher(String, '/robocon/score', 5)
@@ -48,18 +48,18 @@ class Referee(Node):
         if q is None or self.start is None or self.done:
             return
         self.size[r] = tuple(max(a, b) for a, b in zip(q, self.size.get(r, (0.0, 0.0, 0.0))))
-        for v, lim, what in zip(q, (LMAX, WMAX, HMAX), ('DAI', 'RONG', 'CAO')):
+        for v, lim, what in zip(q, (LMAX, WMAX, HMAX), ('LENGTH', 'WIDTH', 'HEIGHT')):
             if v > lim + 0.001 and (r, what) not in self.scored:
                 self.scored[(r, what)] = 0
-                self.viol.append((self.t, r, f'QUA {what}'))
-                self.say(f'VI PHAM {r}: QUA {what} {1000 * v:.0f} mm (luat {1000 * lim:.0f})')
+                self.viol.append((self.t, r, f'OVER {what}'))
+                self.say(f'VIOLATION {r}: OVER {what} {1000 * v:.0f} mm (limit {1000 * lim:.0f})')
 
     def spare_clock(self, m):
         """Backup clock from the robots' joint_states: sometimes the /clock bridge receives no time from Gazebo (2 out of 8 test matches)."""
         t = m.header.stamp.sec + m.header.stamp.nanosec * 1e-9
         if not self.clk and t > 2.5:
             if not self.pc:
-                self.pc = True; print('Trong tai: khong co /clock, dung gio cua joint_states', flush=True)
+                self.pc = True; print('Referee: no /clock, using the joint_states time', flush=True)
             self.tick(t)
 
     def tick(self, t):
@@ -78,11 +78,11 @@ class Referee(Node):
         if not P:
             return
         pos = {k: v for k, v in P.items() if k.startswith('cube_') or k.startswith('mustika')}
-        if os.environ.get('DANH_GIA') and self.t - getattr(self, 't_ghi', -9.0) >= 0.2:      # true positions, for evaluating the camera after the match
+        if os.environ.get('EVAL_DIR') and self.t - getattr(self, 't_ghi', -9.0) >= 0.2:      # true positions, for evaluating the camera after the match
             self.t_ghi = self.t
-            with open(os.environ['DANH_GIA'] + '/that.jsonl', 'a') as f:
+            with open(os.environ['EVAL_DIR'] + '/truth.jsonl', 'a') as f:
                 f.write(json.dumps([round(self.t + self.start, 3), {k: [round(v, 4) for v in p[:3]] + ([round(v, 3) for v in self.B.axis(k, (*self.own[k], 0))] if k in self.own else []) for k, p in pos.items()}]) + '\n')
-        # dung yen > 0.25 s
+        # still for > 0.25 s
         st = {}
         for k, p in pos.items():
             q = self.since.get(k)
@@ -98,7 +98,7 @@ class Referee(Node):
                 x, y, z = s * p[0], p[1], p[2]
                 if -4 < x < -3 and -1.8 < y < -0.8 and abs(z - 0.6 - h / 2) < 0.36 and k not in self.trans[tm]:
                     self.trans[tm].add(k)
-                    self.say(f'{tm}: {k[5:]} len Transfer (%.3f %.3f)' % (abs(self.B.p[k][0]), self.B.p[k][1]) + (' mat mau %+.2f' % ((1 if tm == 'red' else -1) * self.B.axis(k, (*self.own[k], 0))[2]) if k in self.own else ''))
+                    self.say(f'{tm}: {k[5:]} len Transfer (%.3f %.3f)' % (abs(self.B.p[k][0]), self.B.p[k][1]) + (' colour face %+.2f' % ((1 if tm == 'red' else -1) * self.B.axis(k, (*self.own[k], 0))[2]) if k in self.own else ''))
         if os.environ.get('WATCH'):
             self.bumped(pos)
             self.shift(pos, st)
@@ -122,9 +122,9 @@ class Referee(Node):
         x, y, z = p[0], p[1], p[2] - h / 2                      # z: block bottom (when lying flat)
         lv = lambda z0: int(round((z - z0) / 0.35))
         if 'sky' not in k and 4.35 < y < 5.5 and abs(x) > 3.3 and z < 0.5:
-            return 'kho', lv(0), flat
+            return 'storage', lv(0), flat
         if 'sky' in k and abs(x) < 0.62 and -4.88 < y < -3.62 and z < 0.12:
-            return 'san Sky', 0, flat
+            return 'Sky area', 0, flat
         if 3.0 < abs(x) < 4.0 and -1.8 < y < -0.8 and min(abs(z - 0.6 - q) for q in (0, 0.35, 0.7, 1.05, 0.2, 0.4)) < 0.03:
             return 'Transfer', lv(0.6), flat
         for n, (sx, sy, sz) in SPOTS.items():
@@ -132,11 +132,11 @@ class Referee(Node):
                 if abs(x - m * sx) < 0.27 and abs(y - sy) < 0.27 and min(abs(z - sz - q) for q in (0, 0.35, 0.7)) < 0.04:
                     return n if m > 0 else n + "'", lv(sz), flat
         if z - terrain(x, y) < 0.03 or not flat and z - terrain(x, y) < 0.12:
-            return 'san', 0, flat
-        return 'tay', 0, flat
+            return 'floor', 0, flat
+        return 'hand', 0, flat
 
     def drops(self, P, pos, st):
-        """A block at rest in an invalid place, tilted, or down a layer -> logs 'ROI HOP' (dropped block) with the nearest robot."""
+        """A block at rest in an invalid place, tilted, or down a layer -> logs 'BLOCK DROPPED' with the nearest robot."""
         for k, p in pos.items():
             if not k.startswith('cube_') or not st[k]:
                 continue
@@ -146,18 +146,18 @@ class Referee(Node):
                 continue
             self.lay[k] = w
             s = None
-            if w[0] == 'san':
-                s = 'nam tren san'
-            elif not w[2] and w[0] != 'tay':
-                s = 'nga nghieng o ' + w[0]
-            elif o and o[0] == w[0] and w[0] != 'kho' and w[1] < o[1]:
-                s = f'tut tu tang {o[1] + 1} xuong tang {w[1] + 1} o {w[0]}'
-            elif o and o[0] == w[0] == 'kho' and w[1] < o[1]:
-                s = 'do trong kho'
+            if w[0] == 'floor':
+                s = 'lies on the floor'
+            elif not w[2] and w[0] != 'hand':
+                s = 'tilted at ' + w[0]
+            elif o and o[0] == w[0] and w[0] != 'storage' and w[1] < o[1]:
+                s = f'fell from layer {o[1] + 1} to layer {w[1] + 1} at {w[0]}'
+            elif o and o[0] == w[0] == 'storage' and w[1] < o[1]:
+                s = 'toppled in storage'
             if s:
                 d, n = min(((math.hypot(q[0] - p[0], q[1] - p[1]), n) for n, q in P.items() if n.startswith('robot_') and '/' not in n), default=(9, '?'))
                 self.fell.append((round(self.t, 1), k[5:], s))
-                self.say('ROI HOP %s: %s (%.2f %.2f %.2f) | gan %s %.2f m, truoc do %s' % (k[5:], s, *p[:3], n[6:], d, o))
+                self.say('BLOCK DROPPED %s: %s (%.2f %.2f %.2f) | near %s %.2f m, before %s' % (k[5:], s, *p[:3], n[6:], d, o))
 
     def left(self):
         """Where the remaining blocks are now (per team) -> shows which blocks were wasted."""
@@ -167,13 +167,13 @@ class Referee(Node):
             c = {}
             for k, w in W.items():
                 if self.team_of(k) == tm:
-                    g = 'thap' if w[0] in SPOTS or w[0][:-1] in SPOTS else w[0]
+                    g = 'tower' if w[0] in SPOTS or w[0][:-1] in SPOTS else w[0]
                     c[g] = c.get(g, 0) + 1
             out.append(f'{tm}: ' + ', '.join(f'{v} {g}' for g, v in sorted(c.items())))
         c = {}
         for k, w in W.items():
             if 'sky' in k:
-                g = 'thap' if w[0] in SPOTS or w[0][:-1] in SPOTS else w[0]
+                g = 'tower' if w[0] in SPOTS or w[0][:-1] in SPOTS else w[0]
                 c[g] = c.get(g, 0) + 1
         return ' | '.join(out + ['Sky: ' + ', '.join(f'{v} {g}' for g, v in sorted(c.items()))])
 
@@ -193,7 +193,7 @@ class Referee(Node):
                 o = self.home.get(key)
                 if o is None or max(abs(i - j) for i, j in zip(v, o)) > 4:
                     self.home[key] = v
-                    self.say('THAP %s: duoi %+d %+d %+d do | giua %+d %+d %+d do | Sky %+d %+d %+d do' % (nm if m > 0 else nm + "'", *v))
+                    self.say('TOWER %s: bottom %+d %+d %+d deg | middle %+d %+d %+d deg | Sky %+d %+d %+d deg' % (nm if m > 0 else nm + "'", *v))
 
     def bumped(self, pos):
         """Measurement: Sky blocks still in storage that were moved by a robot (>12 mm or >5 degrees)."""
@@ -203,7 +203,7 @@ class Referee(Node):
                 r = min(((abs(q[0] - p[0]), n, q) for n, q in self.B.p.items() if n.startswith('robot_TR') and '/' not in n and math.dist(q[:2], p[:2]) < 1.2), default=(9, '', (0, 0)))
                 if math.dist(o, p[:3]) > 0.02 and r[0] > 0.05:
                     self.home[k] = p[:3]
-                    self.say('QUET KHO %s tai (%.2f %.2f): (%+.0f %+.0f %+.0f) mm | %s (%.2f %.2f)' % (k[5:], *o[:2], *[1000 * (i - j) for i, j in zip(p, o)], r[1], *r[2][:2]))
+                    self.say('STORAGE BRUSHED %s at (%.2f %.2f): (%+.0f %+.0f %+.0f) mm | %s (%.2f %.2f)' % (k[5:], *o[:2], *[1000 * (i - j) for i, j in zip(p, o)], r[1], *r[2][:2]))
             if 'sky' in k and p[2] < 0.11 and p[1] < -3.8:
                 a = self.B.axis(k, (1, 0, 0)); g = math.degrees(math.atan2(a[1], a[0]))
                 o = self.home.setdefault(k, (p[0], p[1], g)); dg = abs((g - o[2] + 45) % 90 - 45)
@@ -227,9 +227,9 @@ class Referee(Node):
                 if abs(p[2] - Z - 0.175) < 0.03:
                     if abs(p[0] - X) + half <= 0.252 and abs(p[1] - Y) + half <= 0.252:
                         e1 = k
-                    elif (nm, k, 'lech') not in self.scored:
-                        self.scored[(nm, k, 'lech')] = 0
-                        self.say(f'{tm}: {k[5:]} dat LECH o {self.name(key, tm)}: dx {p[0]-X:+.3f} dy {p[1]-Y:+.3f} nua be rong {half:.3f}')
+                    elif (nm, k, 'off') not in self.scored:
+                        self.scored[(nm, k, 'off')] = 0
+                        self.say(f'{tm}: {k[5:]} OFF CENTRE at {self.name(key, tm)}: dx {p[0]-X:+.3f} dy {p[1]-Y:+.3f} half width {half:.3f}')
                 elif abs(p[2] - Z - 0.525) < 0.03:
                     e2 = k
             if 'sky' in k and abs(p[2] - Z - 0.80) < 0.03 and k in self.own:
@@ -248,19 +248,19 @@ class Referee(Node):
             if o['lost'] is None:
                 o['lost'] = self.t
             elif self.t - o['lost'] > 0.8:
-                self.say(f'THAP {self.name(key, "red")} SAP / bi day lech: con {sum(v is not None for v in new)} khoi Earth dung cho')
+                self.say(f'TOWER {self.name(key, "red")} COLLAPSED / pushed: {sum(v is not None for v in new)} Earth blocks still in place')
                 o.update(e=new, lost=None)
                 if not (new[0] and new[1]):
                     o.update(sky=None, col=None)
         if sk and o['e'][0] and o['e'][1]:
             o['sky'] = sk
             if up in self.teams and up != o['col'] and up in who:
-                self.say(f'{up}: {self.name(key, up)} ' + ('= THAP HOAN CHINH' if o['col'] is None else 'LAT xong, gianh Sky cua doi thu'))
+                self.say(f'{up}: {self.name(key, up)} ' + ('= TOWER COMPLETE' if o['col'] is None else 'FLIP done, opponent Sky captured'))
                 o['col'] = up
             elif up is None and (nm, sk, 'mau') not in self.scored:
                 self.scored[(nm, sk, 'mau')] = 0
-                self.say(f'{sk[5:]} o {self.name(key, "red")} khong mat mau nao ngua len')
-        elif o['sky'] and self.lay.get(o['sky'], ('',))[0] == 'san':           # fell off the tower
+                self.say(f'{sk[5:]} at {self.name(key, "red")} has no colour facing up')
+        elif o['sky'] and self.lay.get(o['sky'], ('',))[0] == 'floor':           # fell off the tower
             o.update(sky=None, col=None)
 
     def name(self, key, tm):
@@ -287,13 +287,13 @@ class Referee(Node):
                 self.mandate[tm] = self.t
             for k, p in pos.items():
                 low = p[2] < 0.2 or st.get(k) and abs(p[2] - 0.705) < 0.015 and math.hypot(p[0], p[1] - 4.25) > 0.3       # touches the floor, or rolls on the Transfer / L1
-                if k.startswith('mustika') and low and (k, 'roi') not in self.scored:
-                    self.scored[(k, 'roi')] = 0
-                    self.viol.append((self.t, k, 'ROI BONG')); self.say('VI PHAM %s: ROI BONG tai (%.2f,%.2f)' % (k, *p[:2]))
+                if k.startswith('mustika') and low and (k, 'dropped') not in self.scored:
+                    self.scored[(k, 'dropped')] = 0
+                    self.viol.append((self.t, k, 'BALL DROPPED')); self.say('VIOLATION %s: BALL DROPPED at (%.2f,%.2f)' % (k, *p[:2]))
                 if k.startswith('mustika') and st[k] and not any(self.mustika.values()) and self.mandate[tm] is not None and self.bearer.get(k) == tm:       # only the first ball, for the team that placed it
                     if math.hypot(p[0], p[1]) < 0.09 and p[2] > 1.3:
                         self.mustika[tm] = self.t
-                        self.say(f'{tm}: MUSTIKA trong tru trung tam')
+                        self.say(f'{tm}: MUSTIKA on the centre pole')
     def robots(self, P):
         for r, p in P.items():
             if not r.startswith('robot_') or '/' in r:
@@ -304,19 +304,19 @@ class Referee(Node):
             def once(tag, msg):
                 if (r, tag) not in self.scored:
                     self.scored[(r, tag)] = 0
-                    self.viol.append((self.t, r, msg)); self.say(f'VI PHAM {r}: {msg} tai ({x:.2f},{y:.2f},{z:.2f})')
+                    self.viol.append((self.t, r, msg)); self.say(f'VIOLATION {r}: {msg} at ({x:.2f},{y:.2f},{z:.2f})')
             if up < 0.9:
-                once('lat', 'LAT XE')
+                once('lat', 'TIPPED OVER')
             if '_TR_' in r and x > -3.0 - 0.0 and abs(y) < 3.0:
                 once('L1', 'TR len L1')
             if '_TR_' in r and self.mandate.get(r.rsplit('_', 1)[1]) is None and abs(x) < 0.90 and abs(y - 4.25) < 0.90:
-                once('tru', 'TR vao o tru bong khi chua co lenh')
+                once('tru', 'TR entered the ball pole cell without mandate')
             if '_BR_' in r:
                 on = abs(x) < 3.0 and abs(y) < 3.0
                 if on and z > 0.5:
                     self.scored.setdefault((r, 'in'), 0)
                 if (r, 'in') in self.scored and z < 0.45:
-                    once('roi', 'BR roi khoi L1/Transfer')
+                    once('dropped', 'BR fell off L1/Transfer')
     def score(self, tm):
         s = 5 * len(self.trans[tm])
         for k, o in self.tower.items():
@@ -324,7 +324,7 @@ class Referee(Node):
             s += sum(p[i] for i in (0, 1) if o['e'][i] and self.team_of(o['e'][i]) == tm) + (p[2] if o['col'] == tm else 0)
         return s + (250 if self.mustika[tm] is not None else 0)
     def summary(self):
-        return ' | '.join(f'{tm}: {self.score(tm)} diem, {len(self.towers(tm))} thap, mandate {self.mandate[tm] is not None}, mustika {self.mustika[tm] is not None}' for tm in self.teams)
+        return ' | '.join(f'{tm}: {self.score(tm)} points, {len(self.towers(tm))} towers, mandate {self.mandate[tm] is not None}, mustika {self.mustika[tm] is not None}' for tm in self.teams)
 
 
 def main():
@@ -337,18 +337,18 @@ def main():
     def board(m):
         d = json.loads(m.data)
         if d.get('running') and ref.start is None and clk[0] > 0:
-            ref.begin(clk[0]); ref.say('trong tai: bat dau tran')
+            ref.begin(clk[0]); ref.say('referee: match started')
         if ref.start is not None and not d.get('running') and not ref.done:
             ref.done = True
-            ref.say('HET GIO: %s | vi pham %s' % (ref.summary(), ref.viol))
-            ref.say('KICH THUOC lon nhat (mm): ' + ', '.join(f'{r[6:]} ' + ' x '.join('%.0f' % (1000 * v) for v in q) for r, q in sorted(ref.size.items())))
-            ref.say(f'HOP CON LAI: {ref.left()} | roi {len(ref.fell)}: {ref.fell}')
+            ref.say('TIME UP: %s | violations %s' % (ref.summary(), ref.viol))
+            ref.say('MAX DIMENSIONS (mm): ' + ', '.join(f'{r[6:]} ' + ' x '.join('%.0f' % (1000 * v) for v in q) for r, q in sorted(ref.size.items())))
+            ref.say(f'BLOCKS LEFT: {ref.left()} | dropped {len(ref.fell)}: {ref.fell}')
     from sensor_msgs.msg import JointState
     for r in ('robot_TR_red', 'robot_BR_red', 'robot_TR_blue', 'robot_BR_blue'):
         ref.create_subscription(JointState, f'/{r}/joint_states', lambda m, r=r: ref.joints(r, m), 5)
     ref.create_subscription(String, '/competition/scoreboard', board, 5)
-    if os.environ.get('DIEM'):                  # record the score every second (simulation time, match second, red, blue) for the video overlay
-        f = open(os.environ['DIEM'], 'w', buffering=1)
+    if os.environ.get('SCORE_FILE'):                  # record the score every second (simulation time, match second, red, blue) for the video overlay
+        f = open(os.environ['SCORE_FILE'], 'w', buffering=1)
         ref.create_timer(0.5, lambda: ref.start is not None and f.write('%.2f %.2f %d %d\n' % (clk[0], clk[0] - ref.start, *[ref.score(q) for q in ('red', 'blue')])))
     try:
         rclpy.spin(ref)

@@ -75,7 +75,7 @@ class Eyes:
 
     def tell(self, x, y):
         k = self.cell(x, y); q = self.c.get(k)
-        return f'{k} day {q[0]} ({q[1]:.3f} {q[2]:.3f}) noc {q[4]:.2f} vat la {q[5]:.2f}, nhin ro cach day {self.n.t - q[7]:.1f} s' if q else '?'
+        return f'{k} full {q[0]} ({q[1]:.3f} {q[2]:.3f}) top {q[4]:.2f} unknown {q[5]:.2f}, last clearly seen {self.n.t - q[7]:.1f} s ago' if q else '?'
 
     # ---- giao dien chung ----
     def _full(self, x, y, r):

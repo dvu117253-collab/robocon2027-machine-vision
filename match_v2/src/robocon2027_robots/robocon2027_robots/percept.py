@@ -49,7 +49,7 @@ class Truth:
         return q[1:] if q and q[0] < r else None
 
     def tell(self, x, y):
-        return f'({x:.2f} {y:.2f}) con khoi: {not self.clear(x, y)}'
+        return f'({x:.2f} {y:.2f}) blocks left: {not self.clear(x, y)}'
 
     def sky_near(self, x, y):
         """Where the Sky block nearest to (x, y) is (for logging)."""

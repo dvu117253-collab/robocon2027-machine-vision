@@ -4,11 +4,11 @@ The original package was written by a team member ([`README_original.md`](README
 
 ## Run
 ```bash
-bash chay.sh red                     # red team, with the Gazebo window (or: blue; nothing = both teams)
-KHONG_CUA_SO=1 bash chay.sh red      # no window, exits by itself
-QUAY=1 bash chay.sh red              # record the match as a video
-TOC_DO=0.6 bash chay.sh red          # simulate at 0.6 of real time (slow or busy computer)
-bash cong_cu/loat.sh NAME red red blue "red blue"   # several matches in a row, summary in ket_qua/NAME/tong_ket.txt
+bash run_match.sh red                     # red team, with the Gazebo window (or: blue; nothing = both teams)
+HEADLESS=1 bash run_match.sh red      # no window, exits by itself
+RECORD=1 bash run_match.sh red              # record the match as a video
+SPEED=0.6 bash run_match.sh red          # simulate at 0.6 of real time (slow or busy computer)
+bash tools/batch.sh NAME red red blue "red blue"   # several matches in a row, summary in output/NAME/summary.txt
 python3 -m pytest -q tests           # tests without Gazebo
 ```
 Requires: ROS 2 Jazzy, Gazebo Sim 8, `ros_gz`, `actuator_msgs`, `rmw_cyclonedds_cpp`, OpenCV, NumPy.

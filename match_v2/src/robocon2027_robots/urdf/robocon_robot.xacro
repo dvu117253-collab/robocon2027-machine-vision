@@ -122,7 +122,7 @@
       </xacro:if>
       <xacro:if value="${side=='right'}"><xacro:nub x="0" z="0.0047" s="${s}"/></xacro:if>
       <!-- BR: three auxiliary nubs recessed by 2.5 mm: a flat block touches only the middle nub (still statically determinate), a round ball sinks between the three nubs and hardly slips out.
-           Bench cong_cu/ban_thu_kep.py with 20% of the arm commands late: surviving one ball-carrying cycle 28/32 -> 32/32 -->
+           Bench tools/grip_bench.py with 20% of the arm commands late: surviving one ball-carrying cycle 28/32 -> 32/32 -->
       <xacro:if value="${side=='right' and arm_h &lt; 0.35}">
         <xacro:nub x="0" z="-0.0426" s="${s}" lui="0.0025"/>
         <xacro:nub x="0.039" z="0.0249" s="${s}" lui="0.0025"/>

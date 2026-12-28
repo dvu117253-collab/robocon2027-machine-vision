@@ -23,7 +23,7 @@ ROLL_S = (-1, -1, 1, 1)          # roller direction of the left wheel on each ax
 STROKE = 0.445
 MID = 0.006                      # lift the two middle axles while driving on flat ground
 DISC_Z0, DISC_X0 = 0.07, 0.10    # disc centre position when L=0, S=0
-SIM_DT = 0.01                    # buoc mo phong cua may chu
+SIM_DT = 0.01                    # simulation step of the server
 LZ, F0 = 0.14, 0.15              # zero of the lift / finger joints in the URDF
 OFF = {'lift_joint': LZ, 'left_finger_joint': F0, 'right_finger_joint': F0, 'right_upper_joint': F0}
 
@@ -151,7 +151,7 @@ class RobotCore(Node):
             d = self.ins.fix(t, x, np.diag(C))
             if self.ins.rej > k and os.environ.get('WATCH'):
                 o = self.ins.odd * 1000
-                print('[%6.2f] %s bo mot lan khop lidar lech (%.0f %.0f mm, %.0f mrad) tai (%.2f %.2f)' % (self.t - getattr(self, 'tstart', 0.0), self.robot[6:], *o, self.x, self.y), flush=True)
+                print('[%6.2f] %s rejected one lidar fit, off by (%.0f %.0f mm, %.0f mrad) at (%.2f %.2f)' % (self.t - getattr(self, 'tstart', 0.0), self.robot[6:], *o, self.x, self.y), flush=True)
             if d is not None:
                 self.fixes += 1
                 self.fixmax = max(self.fixmax, float(np.abs(d[0][:2]).max())) if self.moved else 0.0
@@ -168,7 +168,7 @@ class RobotCore(Node):
             self.t0 = t
         w = time.monotonic()                        # frame: the process froze and then works through its queue -> commands arrive late, the robot overshoots
         if w - self.wall > 0.045 and hasattr(self, 'tstart') and os.environ.get('WATCH'):
-            print('[%6.2f] %s KHUNG %.0f ms (v %.2f m/s)' % (t - self.tstart, self.robot[6:], 1000 * (w - self.wall), math.hypot(*self.v[:2])), flush=True)
+            print('[%6.2f] %s FRAME %.0f ms (v %.2f m/s)' % (t - self.tstart, self.robot[6:], 1000 * (w - self.wall), math.hypot(*self.v[:2])), flush=True)
         self.wall = w
         self.miss += dt > 0.015                     # count missed ticks (to know whether the computer is overloaded)
         self.t = t
@@ -198,7 +198,7 @@ class RobotCore(Node):
             for q, aa in ((self.L, 9.0), (self.S, 9.0)):
                 q.goal = q.p + math.copysign(q.v ** 2 / (2 * 0.85 * aa), q.v)
             self.halt = (self.t, v, w, max(v / a, w / 9.0, 0.02), (self.L.goal, self.S.goal, self.gl, self.gr, self.gu, self.spin, self.sh))
-            self.get_logger().info(f'HET GIO: dung lai ({v:.1f} m/s)')
+            self.get_logger().info(f'TIME UP: stopping ({v:.1f} m/s)')
         t, v, w, T, (self.L.goal, self.S.goal, self.gl, self.gr, self.gu, self.spin, self.sh) = self.halt
         k = max(0.0, 1.0 - (self.t - t) / T)
         if k == 0.0:
@@ -417,7 +417,7 @@ class RobotCore(Node):
         for q, wk, qk in zip(pts, W, Q):
             v = q[5]
             if qk > 1e-2:
-                v = min(v, max(math.sqrt(self.alpha / qk), 0.12))      # gioi han gia toc goc
+                v = min(v, max(math.sqrt(self.alpha / qk), 0.12))      # angular acceleration limit
             if abs(wk) > 1e-3:
                 v = min(v, max(self.wmax / abs(wk), 0.12))
             if q[4] > 0:
@@ -515,7 +515,7 @@ class RobotCore(Node):
             sp = math.hypot(self.v[0], self.v[1])
             if (abs(off) > 0.05 or rem_ < -0.04) and self.t - self.t_lac > 0.15 and os.environ.get('WATCH'):
                 self.t_lac = self.t
-                print('[%6.2f] %s LAC DUONG ngang %+.0f mm, vot %.0f mm tai (%.2f %.2f %.2f) goc %.2f v(%.2f %.2f %.1f) lech goc %.2f diem %d/%d' % (self.t - self.tstart, self.robot[6:], 1000 * off, -1000 * rem_, self.x, self.y, self.z, self.yaw, *self.v, wrap(q[6] - self.yaw), i, N), flush=True)
+                print('[%6.2f] %s OFF PATH side %+.0f mm, overshoot %.0f mm at (%.2f %.2f %.2f) yaw %.2f v(%.2f %.2f %.1f) yaw error %.2f point %d/%d' % (self.t - self.tstart, self.robot[6:], 1000 * off, -1000 * rem_, self.x, self.y, self.z, self.yaw, *self.v, wrap(q[6] - self.yaw), i, N), flush=True)
             j = i
             while j < N - 1 and S[j] < s + max(sp, 0.15) * TAU + 0.004:
                 j += 1
@@ -557,7 +557,7 @@ class RobotCore(Node):
                 xa, ya, wa, ta = self.x, self.y, self.yaw, self.t
             elif self.t - ta > 1.0:                  # commanded to drive but motionless for a second: blocked, stop pushing
                 self.jam += 1
-                self.get_logger().warning(f'xe bi ket tai ({self.x:.2f},{self.y:.2f}) dich {path[-1]}')
+                self.get_logger().warning(f'robot stuck at ({self.x:.2f},{self.y:.2f}) target {path[-1]}')
                 break
             if self.t - t0 > timeout:
                 self.jam += 1

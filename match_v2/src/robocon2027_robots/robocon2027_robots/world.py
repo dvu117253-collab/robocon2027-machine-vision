@@ -22,7 +22,7 @@ class Blocks:
             o = subprocess.run(['gz', 'topic', '-e', '-n', '1', '--json-output', '-t', TOPIC], capture_output=True, text=True, timeout=8).stdout
             self.names = [q.get('name', '') for q in json.loads(o.strip().splitlines()[-1])['pose']]
         except Exception as e:
-            print('Blocks: chua lay duoc ten khoi', type(e).__name__, flush=True)
+            print('Blocks: block names not available yet', type(e).__name__, flush=True)
         self.busy = False
     def cb(self, m):
         if self.names is None or len(self.names) != len(m.transforms):

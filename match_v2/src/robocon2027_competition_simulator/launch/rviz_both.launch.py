@@ -9,7 +9,7 @@ from launch_ros.actions import Node
 
 def generate_launch_description():
 
-    # 1. Tim duong dan file RViz mac dinh trong package
+    # 1. Find the default RViz file in the package
     package_share = get_package_share_directory('robocon2027_competition_simulator')
 
     default_rviz_config = os.path.join(
@@ -38,12 +38,12 @@ def generate_launch_description():
             description='Duong dan file cau hinh RViz2'
         ),
 
-        # 4. Vi tri map robot_BR_red trong he toa do world
+        # 4. Position of the robot_BR_red map in the world frame
         DeclareLaunchArgument('robot_BR_red_map_x', default_value='0.0'),
         DeclareLaunchArgument('robot_BR_red_map_y', default_value='0.0'),
         DeclareLaunchArgument('robot_BR_red_map_yaw', default_value='0.0'),
 
-        # 5. Vi tri map robot_BR_blue trong he toa do world
+        # 5. Position of the robot_BR_blue map in the world frame
         DeclareLaunchArgument('robot_BR_blue_map_x', default_value='0.0'),
         DeclareLaunchArgument('robot_BR_blue_map_y', default_value='0.0'),
         DeclareLaunchArgument('robot_BR_blue_map_yaw', default_value='0.0'),
@@ -57,7 +57,7 @@ def generate_launch_description():
             parameters=[{'use_sim_time': True}],
         ),
 
-        # 7. Gan map robot_BR_red vao world
+        # 7. Attach the robot_BR_red map to world
         Node(
             package='tf2_ros',
             executable='static_transform_publisher',
@@ -76,7 +76,7 @@ def generate_launch_description():
             parameters=[{'use_sim_time': True}],
         ),
 
-        # 8. Gan map robot_BR_blue vao world
+        # 8. Attach the robot_BR_blue map to world
         Node(
             package='tf2_ros',
             executable='static_transform_publisher',

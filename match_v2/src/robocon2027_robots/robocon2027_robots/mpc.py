@@ -14,7 +14,7 @@ class TurnMPC:
         self.N, self.ab, self.ax, self.vx, self.win = N, ab, ax, vx, win
         L = np.tril(np.ones((N, N)))
         self.V = TS * L                                              # van toc = v0 + V a
-        self.P = TS * TS * (np.maximum(np.arange(N)[:, None] - np.arange(N)[None, :] + 0.5, 0.0) * L)      # vi tri = p0 + v0 t + P a
+        self.P = TS * TS * (np.maximum(np.arange(N)[:, None] - np.arange(N)[None, :] + 0.5, 0.0) * L)      # position = p0 + v0 t + P a
         self.tk = TS * np.arange(1, N + 1)
         self.WV, self.WE, self.WR = 1.0, 0.6, np.r_[np.full(N, 2e-4), np.full(N, 1e-4)]
         VV, PP = self.V.T @ self.V, self.P.T @ self.P

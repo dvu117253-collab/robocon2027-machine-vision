@@ -14,7 +14,7 @@ def Rz(a):
 
 
 def tilt(x, y, z, w):
-    """Quaternion -> phan nghieng (roll, pitch), bo goc huong."""
+    """Quaternion -> tilt part (roll, pitch), heading dropped."""
     R = np.array([[1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w)],
                   [2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w)],
                   [2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)]])
@@ -97,7 +97,7 @@ class Ins:
         if self.t is not None and t <= self.t:
             return False
         dt = 0.0 if self.t is None else min(t - self.t, 0.5)
-        gap = max(dt - 0.0125, 0.0)                     # mat goi IMU (may ban): van tich phan du thoi gian, nhung bot tin
+        gap = max(dt - 0.0125, 0.0)                     # IMU packets lost (busy computer): still integrate the full time, but trust it less
         self.lost += gap > 0
         self.gap = max(self.gap, gap)
         self.t = t
