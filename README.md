@@ -50,4 +50,4 @@ Matches are not identical from run to run. In one later test of version 2 the ro
 ![Map built by SLAM](docs/slam_map.png)
 
 ## Credits
-Team ROAB: Vũ Tiến Đạt (SLAM and localisation), Vũ Thành Vinh (8-wheel robot model, algorithms), Lương Hồng Phúc (image processing), Meslia Lemoine (strategy). The field comes from the [course simulator](https://github.com/shinichiba/robocon2027_competition_ws). Part of the code was written and debugged with an AI tool (Claude Code).
+Team ROAB: Vũ Tiến Đạt (SLAM and localisation), Vũ Thành Vinh (8-wheel robot model, algorithms), Lương Hồng Phúc (image processing), Melia Lemoine (strategy). The field comes from the [course simulator](https://github.com/shinichiba/robocon2027_competition_ws). Part of the code was written and debugged with an AI tool (Claude Code).
