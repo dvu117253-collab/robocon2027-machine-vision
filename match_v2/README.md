@@ -10,6 +10,7 @@ RECORD=1 bash run_match.sh red              # record the match as a video
 SPEED=0.6 bash run_match.sh red          # simulate at 0.6 of real time (slow or busy computer)
 bash tools/batch.sh NAME red red blue "red blue"   # several matches in a row, summary in output/NAME/summary.txt
 python3 -m pytest -q tests           # tests without Gazebo
+bash tools/watch_camera.sh red       # second terminal, during a match: live camera view with recognition and colour masks
 ```
 Requires: ROS 2 Jazzy, Gazebo Sim 8, `ros_gz`, `actuator_msgs`, `rmw_cyclonedds_cpp`, OpenCV, NumPy.
 
@@ -25,6 +26,9 @@ The robots do not read true positions from Gazebo; only the referee and the eval
 2. The LiDAR gives the block position → project the 4 corners of the block face into the image → a homography rectifies the face to a square front view.
 3. Compare the centroids of the red and blue halves → direction of our own half; several images vote.
 4. Mustika ball: when the LiDAR sees only a few points, the camera must confirm yellow at that exact place.
+
+**Show it step by step:** during a match run `python3 tools/record_camera.py output/cam red` (same ROS environment as `tools/watch_camera.sh`), then
+`python3 tools/vision_demo.py output/cam demo.mp4 --from 57 --to 122`. The video shows the camera image, colour masks, projected faces, rectified faces, votes and the result.
 
 ## Changes from the original package
 | Problem | Fix |
