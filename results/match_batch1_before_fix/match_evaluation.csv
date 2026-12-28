@@ -1,7 +1,0 @@
-run,total,transfer,tower,complete_towers,violations,tower_done_s,finished,failure
-20261227_111047_match_155321,95,25,70,1,0,171.04,True,
-20261227_111404_match_157198,95,25,70,1,0,167.06,True,
-20261227_111720_match_159046,95,25,70,1,0,172.16,True,
-20261227_112040_match_161017,95,25,70,1,0,167.83,True,
-20261227_112357_match_163001,10,10,0,0,1,,True,"TR: FAILED follow timeout at [-4.72 -1.45 -1.56] toward (-1.5, -4.25)"
-20261227_112713_match_164859,95,25,70,1,0,172.06,True,

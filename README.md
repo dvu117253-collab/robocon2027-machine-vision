@@ -1,51 +1,53 @@
-# Robocon 2027: autonomous TR and BR robots in simulation
+# Robocon 2027: autonomous TR and BR robots
 
-Final project for **ME4509 Machine Vision** ([course page](https://sites.google.com/view/bblab/teaching/machinevision_me4509)). The two robots of each team localise themselves, detect blocks with a 3D LiDAR and an ordinary colour camera, build towers, flip Sky Blocks and place the Mustika ball within a 180 s match.
+Final project of team ROAB for **ME4509E Machine Vision**. Two robots play a complete 180 s Robocon 2027 match in Gazebo on their own: they localise themselves, find blocks with a 3D LiDAR, read their colours with an ordinary camera, build towers and place the Mustika ball.
 
-## Where to start
-| Folder | Content |
-|---|---|
-| [`match_v2/`](match_v2/README.md) | **Main version.** 8-wheel robots that climb steps, full match with an automatic referee |
-| [`match/`](match), [`README_old_robot.md`](README_old_robot.md), [`FINAL_PROJECT.md`](FINAL_PROJECT.md) | Old version with a different robot and an RGB-D camera, kept for reference. It needs the `robocon2027_competition_ws` workspace, which is not in this repository |
-| `report/` | Report builder of the old version |
+![Match, 1230 points](docs/match_v2.jpg)
 
-**Report and videos:** [`docs/FinalProject_Report.pdf`](docs/FinalProject_Report.pdf); the four videos are in the [release](https://github.com/dvu117253-collab/robocon2027-machine-vision/releases/tag/v1.0).
+**Results:** [report (PDF)](docs/FinalProject_Report.pdf) · [videos](https://github.com/dvu117253-collab/robocon2027-machine-vision/releases/tag/v1.0)
 
-## Run the main version
-Requires Ubuntu 24.04, ROS 2 Jazzy, Gazebo Sim 8, `ros_gz`, `actuator_msgs`, `rmw_cyclonedds_cpp`, OpenCV, NumPy and a graphics card with OpenGL 3.3.
+## Two robot versions
+| | [Version 1](match_v1) | [Version 2](match_v2) (final) |
+|---|---|---|
+| Robot model | [4 wheels](match_v1/urdf), cannot climb the 300 mm step to L2 | [8 wheels on lifting axles](match_v2/src/robocon2027_robots/urdf), climbs to L2 |
+| Sensors used in the match | 2D LiDAR, IMU, wheel odometry, colour image | 3D LiDAR, IMU, joint sensors, colour image |
+| Result | 55-95 points (8 matches, 7 with a complete tower) | **1230 points** in all 6 single-team matches of the final series |
+| Mustika ball | not possible | placed on the central pillar |
+
+## Run it
+Requires Ubuntu 24.04, ROS 2 Jazzy, Gazebo Sim 8 and a graphics card with OpenGL 3.3.
 
 ```bash
+sudo apt install ros-jazzy-ros-gz ros-jazzy-actuator-msgs ros-jazzy-rmw-cyclonedds-cpp ros-jazzy-xacro ros-jazzy-robot-state-publisher python3-colcon-common-extensions python3-opencv python3-scipy python3-matplotlib
+sudo apt install ros-jazzy-ros2-controllers ros-jazzy-gz-ros2-control        # only for version 1
 git clone https://github.com/dvu117253-collab/robocon2027-machine-vision.git
-cd robocon2027-machine-vision/match_v2
-bash run_match.sh red                 # one team, with the Gazebo window; builds itself the first time
-bash run_match.sh                     # two-team match
-SPEED=0.6 bash run_match.sh red      # slow or busy computer: simulate slower than real time
-python3 -m pytest -q tests       # tests, no Gazebo needed
+cd robocon2027-machine-vision
+
+bash run.sh v2 red      # version 2, one team (builds itself the first time)
+bash run.sh v2          # version 2, two teams
+bash run.sh v1          # version 1, red team
 ```
+`run.sh` simulates at 0.6 of real time so that the computer can keep up; a match still lasts 180 simulated seconds. Use `SPEED=1` for real time. More commands (video, camera view, SLAM): [`match_v2/README.md`](match_v2/README.md)
 
-## Results
-A match **passes** when: a single team scores the full 1230 points with no violation; in a two-team match there is no violation and no robot tips over or gets stuck.
+Matches are not identical from run to run. In one later test of version 2 the robots dropped an Earth column and then the Mustika, and scored 740 points; the next run scored 1230 again.
 
-| Batch | Passed | Notes |
+## How the robot developed
+| Step | Problem | What we changed |
 |---|---|---|
-| 10 | 9/10 | real-time speed, idle computer |
-| 11 | 10/10 | real-time speed, idle computer |
-| 12 | 5/8 | recording video at the same time, computer overloaded, stopped early |
-| 13 | 7/12 | real-time speed, computer busy with other work |
-| **14** | **12/12** | 6 single-team + 6 two-team matches, simulated at 0.6 of real time |
+| Version 1 | First complete match with 4-wheel robots: one L1 tower, at most 95 points | |
+| New model | L2 towers and the Mustika need a robot that climbs steps | 8 wheels on lifting axles, 3D LiDAR, colour camera without depth |
+| Rules | Robot up to 1457 mm tall, limit 1200 mm | The arm lowers itself when the legs extend |
+| Image processing | Sky Block direction misread from a few pixels | HSV masks, homography, centroids and voting |
+| Series 10, 11 | 9/10 and 10/10 matches passed at real time on an idle computer | |
+| Series 12, 13 | 5/8 and 7/12: blocks dropped when the computer was busy | Match clock follows simulation time, simulation at 0.6 of real time |
+| **Series 14** | **12/12 passed**, no violation; two-team matches 770-860 against 605-610 | |
+| SLAM | The match uses a known field map | Separate program that builds the map from LiDAR and IMU, position error 3-18 mm in two matches |
 
-From batch 14 on, the match clock follows simulation time and the simulation runs at 0.6 of real time, so a busy computer has much less effect on the result. Batches 12 and 13 mostly failed when the control programs could not keep up; this explanation fits the logs but was not proven by a separate experiment. The robots have **not** been shown to be reliable at full real-time speed on a busy computer.
+![Version 1](docs/match_v1.jpg)
 
-In batch 14 every single-team match scored 1230 points; in two-team matches one team scored 770-860 and the other 605-610.
-
-In two-team matches both teams run the same program; other opponent strategies have not been tested.
-
-## Working together
-1. Create your own branch: `git switch -c my-task`.
-2. Edit in `match_v2/src/`, run `python3 -m pytest -q tests` and at least one match.
-3. Push the branch and open a Pull Request into `main`.
-
-Run outputs (`output/`), videos and build files are not committed. This repository is public: do not commit student IDs, phone numbers or passwords.
+## Image processing and SLAM
+![Image processing steps](docs/image_processing.jpg)
+![Map built by SLAM](docs/slam_map.png)
 
 ## Credits
-The 8-wheel robot model and the first version of the program in `match_v2/` were written by a team member ([original README](match_v2/README_original.md)). The two ROS packages in `match_v2/src/` declare the Apache-2.0 licence. Part of the code was written and debugged with the help of an AI tool (Claude Code).
+Team ROAB: Vũ Tiến Đạt (SLAM and localisation), Vũ Thành Vinh (8-wheel robot model, algorithms), Lương Hồng Phúc (image processing), Meslia Lemoine (strategy). The field comes from the [course simulator](https://github.com/shinichiba/robocon2027_competition_ws). Part of the code was written and debugged with an AI tool (Claude Code).
