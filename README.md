@@ -7,7 +7,9 @@ Final project for **ME4509 Machine Vision** ([course page](https://sites.google.
 |---|---|
 | [`match_v2/`](match_v2/README.md) | **Main version.** 8-wheel robots that climb steps, full match with an automatic referee |
 | [`match/`](match), [`README_old_robot.md`](README_old_robot.md), [`FINAL_PROJECT.md`](FINAL_PROJECT.md) | Old version with a different robot and an RGB-D camera, kept for reference. It needs the `robocon2027_competition_ws` workspace, which is not in this repository |
-| `report/` | Report builder of the old version; the current report is handed in separately |
+| `report/` | Report builder of the old version |
+
+**Report and videos:** [`docs/FinalProject_Report.pdf`](docs/FinalProject_Report.pdf); the four videos are in the [release](https://github.com/dvu117253-collab/robocon2027-machine-vision/releases/tag/v1.0).
 
 ## Run the main version
 Requires Ubuntu 24.04, ROS 2 Jazzy, Gazebo Sim 8, `ros_gz`, `actuator_msgs`, `rmw_cyclonedds_cpp`, OpenCV, NumPy and a graphics card with OpenGL 3.3.
