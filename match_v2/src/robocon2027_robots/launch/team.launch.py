@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Tha 2 robot cua mot doi vao san cua thay va chay bo dieu khien tu dong.
-  ros2 launch robocon2027_robots team.launch.py team:=red  gz_ip:=<IP may nay>
-Robot dung yen cho lenh bat dau tran (/competition/start, xem trong /competition/scoreboard); start:=now thi chay ngay."""
+"""Spawns the 2 robots of one team in the instructor's arena and runs the autonomous controllers.
+  ros2 launch robocon2027_robots team.launch.py team:=red  gz_ip:=<IP of this machine>
+The robots wait for the match start command (/competition/start, shown on /competition/scoreboard); start:=now starts immediately."""
 import os
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
@@ -11,7 +11,7 @@ from launch.substitutions import Command, LaunchConfiguration
 from launch_ros.actions import Node
 from launch_ros.parameter_descriptions import ParameterValue
 
-# vi tri xuat phat giong launch cua thay
+# same start positions as the instructor's launch file
 START = {'robot_TR_red': (-5.15, -5.15, 0.0), 'robot_BR_red': (-4.35, -5.15, 0.0),
          'robot_TR_blue': (5.15, -5.15, 3.141592653589793), 'robot_BR_blue': (4.35, -5.15, 3.141592653589793)}
 

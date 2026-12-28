@@ -1,11 +1,11 @@
-"""Tu dinh vi: tich phan IMU (100 Hz) + khop quet lidar 3D voi ban do san (12.5 Hz). Moi thu trong he san that (doi do x<0)."""
+"""Self-localisation: IMU integration (100 Hz) + 3D lidar scan matching against the field map (12.5 Hz). Everything in the true field frame (red team x<0)."""
 import math
 import os
 from collections import deque
 import numpy as np
 
 G = 9.8
-LIDAR = np.array([-0.12, -0.30, 0.66])          # vi tri lidar tren than (trung voi urdf)
+LIDAR = np.array([-0.12, -0.30, 0.66])          # lidar position on the body (same as in the urdf)
 
 
 def Rz(a):
@@ -26,11 +26,11 @@ class Map:
         m = np.load(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'maps', 'field_map.npz'))
         self.idx, self.pl, self.org, self.res = m['idx'], m['planes'].astype(np.float64), m['org'], float(m['res'])
         self.sh = np.array(self.idx.shape)
-        # go noi quanh L1 (rong 4 cm, cao 5 cm): hai mat cach nhau 4 cm nen o luoi chi ghi 'gan mep'. Mat trong la moc x duy nhat nhin thay tu kho Sky
+        # raised strip around L1 (4 cm wide, 5 cm high): its two faces are 4 cm apart so the grid cell only says 'near an edge'. The inner face is the only x reference visible from the Sky storage
         self.lip = [(k, s_ * 2.956, int(np.argmin(np.abs(self.pl[:, k] + s_) + np.abs(self.pl[:, 3] + 2.956) + 9.0 * (np.arange(len(self.pl)) < 2)))) for k in (0, 1) for s_ in (1.0, -1.0)]
 
     def label(self, W):
-        """So hieu mat phang tinh gan moi diem: 0 = khong gan mat nao (khoi, robot), 1 = gan mep, >1 = mat phang."""
+        """Index of the static plane near each point: 0 = near none (block, robot), 1 = near an edge, >1 = a plane."""
         q = np.floor((W - self.org) / self.res).astype(np.int32)
         ok = ((q >= 0) & (q < self.sh)).all(1)
         out = np.ones(len(W), np.uint16)
@@ -39,9 +39,9 @@ class Map:
         return out
 
     def fit(self, B, x):
-        """Khop diem B (he than da bo nghieng) voi mat phang san, bat dau tu x = (x, y, z, yaw) do IMU doan. Tra (x, hiep phuong sai, so diem).
-        IMU chi troi 1-2 mm giua hai lan quet nen tien nghiem chat, cua so hep: huong nao it mat phang (kho Sky: chi 9 diem) thi khong bi vai diem la keo di 4 cm.
-        Neu cua so hep khop duoc qua it diem (vua bi va cham, truot) thi moi thu cua so rong."""
+        """Fits points B (body frame, tilt removed) to the field planes, starting from the IMU prediction x = (x, y, z, yaw). Returns (x, covariance, point count).
+        The IMU drifts only 1-2 mm between scans, so the prior is tight and the window narrow: directions with few planes (Sky storage: only 9 points) are not dragged 4 cm by a few points.
+        Only if the narrow window matches too few points (just hit something, slipped) is the wide window tried."""
         a = self._fit(B, x, (0.035, 0.022, 0.018), (0.005, 0.005, 0.010, 0.004))
         if a[2] < 0.75 * a[3]:
             b = self._fit(B, x, (0.08, 0.05, 0.03, 0.02), (0.03, 0.03, 0.03, 0.02))
@@ -56,7 +56,7 @@ class Map:
             H = B @ Rz(x[3]).T
             W = H + x[:3]
             l = self.label(W)
-            see = self.pl[:, :3] @ (Rz(x[3]) @ LIDAR + x[:3]) - self.pl[:, 3] > 0.0      # mat quay lung lai lidar thi khong the thay
+            see = self.pl[:, :3] @ (Rz(x[3]) @ LIDAR + x[:3]) - self.pl[:, 3] > 0.0      # a face turned away from the lidar cannot be seen
             see[:2] = False
             m = see[l]
             z = ~m & (W[:, 2] > 0.607) & (W[:, 2] < 0.643) & (np.abs(W[:, 0]) < 2.98) & (np.abs(W[:, 1]) < 2.98)
@@ -74,26 +74,26 @@ class Map:
             JW = J * c[:, None]
             A = JW.T @ J
             x += np.linalg.solve(A + np.diag(pri), -(JW.T @ r) - pri * (x - x0))
-        return x, 6.4e-5 * np.linalg.inv(A + np.diag([0.16, 0.16, 0.16, 0.44])), len(r), int(m.sum())      # hiep phuong sai chi tinh tu lidar (tien nghiem da co trong Ins)
+        return x, 6.4e-5 * np.linalg.inv(A + np.diag([0.16, 0.16, 0.16, 0.44])), len(r), int(m.sum())      # covariance from the lidar only (the prior is already in Ins)
 
 
 class Ins:
-    """Trang thai p, v, yaw. Dung yen luc cho tran: do do lech cua IMU. Sau do tich phan, lidar keo ve dung cho."""
+    """State p, v, yaw. Standing still before the match: measure the IMU bias. Then integrate, with the lidar pulling it back in place."""
     def __init__(self, x, y, z, yaw):
         self.p, self.v, self.yaw = np.array([x, y, z], float), np.zeros(3), float(yaw)
         self.ba, self.bg = np.zeros(3), 0.0
         self.t = None
         self.h = deque(maxlen=60)                       # (t, p, v, yaw, Rrp)
-        self.P = np.array([1e-4, 0.0, 1e-4])            # hiep phuong sai (vi tri, cheo, van toc) dung chung moi truc
+        self.P = np.array([1e-4, 0.0, 1e-4])            # covariance (position, cross, velocity) shared by all axes
         self.Py = 1e-4
         self.n, self.sa, self.sg = 0, np.zeros(3), 0.0
-        self.lost, self.gap, self.run = 0, 0.0, 0       # so lan mat goi IMU, khoang mat dai nhat (s), so lan bo lien tiep
-        self.odd, self.rej = None, 0                     # lan khop vua bi nghi sai, so lan da bo
+        self.lost, self.gap, self.run = 0, 0.0, 0       # number of IMU dropouts, longest gap (s), number of consecutive rejections
+        self.odd, self.rej = None, 0                     # last suspicious fit, number of rejections
         self.R = np.eye(3)
         self.wz = 0.0
 
     def imu(self, t, q, w, a, rest=False):
-        """q, w, a: quaternion (chi lay do nghieng), toc do goc, gia toc trong he than. rest: robot chac chan dang dung yen."""
+        """q, w, a: quaternion (used only for tilt), angular rate, acceleration in the body frame. rest: the robot is certainly standing still."""
         if self.t is not None and t <= self.t:
             return False
         dt = 0.0 if self.t is None else min(t - self.t, 0.5)
@@ -103,7 +103,7 @@ class Ins:
         self.t = t
         Rrp = tilt(*q)
         a, wz = np.asarray(a, float), (Rrp @ np.asarray(w, float))[2]
-        if rest:                                        # do lech = trung binh luc dung yen
+        if rest:                                        # bias = average while standing still
             self.n += 1
             self.sa += a - Rrp.T @ np.array([0, 0, G])
             self.sg += wz
@@ -125,24 +125,24 @@ class Ins:
         return True
 
     def at(self, ts):
-        """Trang thai da ghi gan luc ts nhat."""
+        """Recorded state nearest to time ts."""
         return min(self.h, key=lambda q: abs(q[0] - ts)) if self.h else None
 
     def fix(self, ts, x, C):
-        """Lidar bao luc ts robot o x = (x, y, z, yaw) voi hiep phuong sai C: sua ca hien tai lan lich su."""
+        """The lidar says that at time ts the robot was at x = (x, y, z, yaw) with covariance C: correct both the present and the history."""
         q = self.at(ts)
         if q is None or abs(q[0] - ts) > 0.021:
             return None
         d = np.asarray(x[:3]) - q[1]
         dy = (x[3] - q[3] + np.pi) % (2 * np.pi) - np.pi
-        # IMU chi troi duoi 1-2 mm giua hai lan quet: lidar bao lech hon the nhieu la khop nham (it diem, vat la). Hai lan lien tiep bao giong nhau thi moi tin
+        # the IMU drifts less than 1-2 mm between scans: a much larger lidar correction is a wrong fit (few points, foreign object). Believe it only if two in a row agree
         if self.n and max(abs(d[0]), abs(d[1])) > 0.012 + 4 * math.sqrt(self.P[0]) or abs(dy) > 0.012 + 4 * math.sqrt(self.Py):
             o, self.odd = self.odd, np.array([d[0], d[1], dy])
             if (o is None or np.abs(o - self.odd).max() > 0.006) and self.run < 3:
                 self.rej += 1
                 self.run += 1
                 return None
-            self.P[0], self.Py = max(self.P[0], d[0] ** 2, d[1] ** 2), max(self.Py, dy * dy)      # lidar noi mai nhu vay thi IMU moi la ben sai
+            self.P[0], self.Py = max(self.P[0], d[0] ** 2, d[1] ** 2), max(self.Py, dy * dy)      # if the lidar keeps saying so, it is the IMU that is wrong
             self.P[2] = max(self.P[2], 0.02 ** 2)
         else:
             self.odd = None

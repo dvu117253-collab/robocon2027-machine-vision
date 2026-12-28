@@ -1,6 +1,6 @@
-"""Ban thu kep bong: chi BR + qua bong, cung bo giai / buoc mo phong nhu san dau, chay nhanh hon thuc nhieu lan.
-   python3 cong_cu/ban_thu_kep.py SO_LUOT khoa=gia_tri ...      (in: so luot giu duoc qua ca chu trinh, lech trong tay)
-khoa: press (dich ngon phai sau hon mat bong, m), a (gia toc tay), ab (gia toc xe), mu, dz, sub='cu=>moi;..' (thay chuoi trong URDF), v (toc do khep)"""
+"""Ball gripping bench: BR + ball only, same solver / simulation step as the arena, many times faster than real time.
+   python3 cong_cu/ban_thu_kep.py ROUNDS key=value ...      (prints: rounds that held through the whole cycle, offset in the hand)
+keys: press (right finger target depth beyond the ball surface, m), a (arm acceleration), ab (robot acceleration), mu, dz, sub='old=>new;..' (replace strings in the URDF), v (closing speed)"""
 import math, random, re, subprocess, sys, tempfile, os
 import gz.sim8 as sim
 from gz.math7 import Pose3d
@@ -11,20 +11,20 @@ D = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 U = subprocess.run(['xacro', D + '/src/robocon2027_robots/urdf/robot_BR_red.urdf.xacro', 'prefix:=b_', 'robot_ns:=b', 'robot_color:=red', 'sensors:=false'], capture_output=True, text=True, check=True).stdout
 if 'mu' in K:
     U = re.sub(r'(reference="b_(?:left|right)_(?:disc|finger|upper)"><mu1>)[\d.]+(</mu1><mu2>)[\d.]+', lambda m: m[1] + K['mu'] + m[2] + K['mu'], U)
-def num(link, F):                                   # doi cho cac num va cham cua mot link: F(x, y, z) -> (x, y, z)
+def num(link, F):                                   # move the collision nubs of a link: F(x, y, z) -> (x, y, z)
     global U
     i = U.index(f'<link name="b_{link}">'); j = U.index('</link>', i)
     U = U[:i] + re.sub(r'(<collision>\s*<origin [^>]*xyz=")([^"]+)("[^>]*/>\s*<geometry>\s*<sphere)', lambda m: m[1] + ' '.join(map(str, F(*map(float, m[2].split())))) + m[3], U[i:j]) + U[j:]
-if 'r' in K:                                        # ban kinh long 3 num ngon trai nhan len bao nhieu lan
+if 'r' in K:                                        # scale factor of the radius of the 3-nub cradle on the left finger
     num('left_disc', lambda x, y, z: (x * g0('r'), y, 0.0024 + (z - 0.0024) * g0('r')))
-if 'rp' in K:                                       # ngon phai: 3 num (nguoc chieu) thay cho 1, ban kinh rp (m)
+if 'rp' in K:                                       # right finger: 3 nubs (opposite direction) instead of 1, radius rp (m)
     q = g0('rp'); i = U.index('<link name="b_right_disc">'); j = U.index('</link>', i)
     num('right_disc', lambda x, y, z: (0, y, 0.0024 - q))
     j = U.index('</link>', U.index('<link name="b_right_disc">'))
     U = U[:j] + ''.join(f'<collision><origin xyz="{x} -0.012 {z}"/><geometry><sphere radius="0.012"/></geometry></collision>' for x, z in ((.866 * q, .0024 + q / 2), (-.866 * q, .0024 + q / 2))) + U[j:]
-if 'luc' in K:                                       # luc ep toi da cua ngon phai (N)
+if 'luc' in K:                                       # maximum clamping force of the right finger (N)
     i = U.index('<joint name="b_right_finger_joint"'); j = U.index('</joint>', i); U = U[:i] + re.sub(r'effort="[\d.]+"', f'effort="{K["luc"]}"', U[i:j]) + U[j:]
-if K.get('them'):                                   # them num: ngon:x:y:z (y tinh tu mat num ra ngoai), cach nhau dau phay
+if K.get('them'):                                   # extra nubs: finger:x:y:z (y measured outward from the nub surface), comma separated
     for q in K['them'].split(','):
         side, x, y, z = q.split(':'); s = 1 if side.startswith('left') else -1
         c = f'<collision><origin xyz="{x} {s * (0.012 + float(y))} {z}"/><geometry><sphere radius="0.012"/></geometry></collision>'
@@ -39,7 +39,7 @@ RB = 0.099
 
 
 def world(dx, dy, dz):
-    z = 0.21 + 0.18 + dz                            # tam dia khi lift = 0.18
+    z = 0.21 + 0.18 + dz                            # disc centre when lift = 0.18
     return f'''<sdf version="1.10"><world name="w"><gravity>0 0 -9.81</gravity>
 <physics name="p" type="ode"><max_step_size>0.01</max_step_size><real_time_factor>0</real_time_factor></physics>
 <plugin filename="gz-sim-physics-system" name="gz::sim::systems::Physics"/>
@@ -69,7 +69,7 @@ def trial(seed):
     fx = sim.TestFixture(t.name); st = {'n': 0, 'drop': None, 'max': 0.0, 'off': None, 'J': None, 'log': []}
     L, Sl = Ax(0.18), Ax(0.65); gl, gr = [0.16], [0.16]; bv, bw = [0.0, 0.0], [0.0]
     a, ab, vc = g('a', 4), g('ab', 3), g('v', 0.06)
-    # kich ban nhu that: kep 1.2 s, bo do, nang 3 cm, thu tay luc xe chay ngang + quay 180 do, nang cao, vuon ra, phanh
+    # realistic scenario: grip 1.2 s, remove the support, raise 3 cm, retract the arm while driving sideways + turning 180 degrees, raise high, extend, brake
     def cfg(ecm):
         M = sim.Model(sim.World(sim.world_entity(ecm)).model_by_name(ecm, 'robot_BR_red') or 0) if 0 else None
         W = sim.World(sim.world_entity(ecm)); names = re.findall(r"<model name=['\"]([^'\"]+)['\"]", ROB)
@@ -110,13 +110,13 @@ def trial(seed):
         for i in (0, 1): bv[i] += max(-ab * .01, min(ab * .01, tgt[i] - bv[i]))
         bw[0] += max(-.12, min(.12, tgt[2] - bw[0]))
         L.step(a if L.g > L.p else .75 * a, g('vz', 1.0)); Sl.step(a, min(.8 if c > 3.4 else 2.0, g('vs', 2.0)))
-        if rnd.random() >= g('rung', 0):                # rung: ti le nhip lenh toi tre (tay dung mot nhip roi giat bu)
+        if rnd.random() >= g('rung', 0):                # jitter: fraction of ticks whose command arrives late (the arm stops one tick, then jerks to catch up)
             st['q'] = (L.p, Sl.p, hb0(c))
         qL, qS, qh = st.get('q', (L.p, Sl.p, 0.0))
         go('lift_joint', qL, 2.0); go('slide_joint', qS, 2.0)
         fl = go('left_finger_joint', gl[0] - F0, g('vf', .6)); fr = go('right_finger_joint', gr[0] - F0, g('vf', .6)); go('right_upper_joint', .119 - F0, .6)
         go('left_disc_joint', 0, 8); go('right_disc_joint', 0, 8)
-        for i in (1, 2, 3, 4):                          # leo bac: than nhun len xuong 15 cm voi gia toc bac
+        for i in (1, 2, 3, 4):                          # climbing a step: the body bobs 15 cm up and down with the step acceleration
             go(f'leg{i}_joint', qh, 2.0)
         for q, nme in J['w']:
             i = int(re.search(r'(\d)', nme)[1]) - 1; left = re.search(r'wheel_l', nme) is not None

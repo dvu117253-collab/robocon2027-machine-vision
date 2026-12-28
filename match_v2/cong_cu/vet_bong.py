@@ -1,4 +1,4 @@
-"""Bong lech bao nhieu mm so voi tam ngon BR theo thoi gian:  python3 cong_cu/vet_bong.py NHAT_KY.log"""
+"""How many mm the ball is off the centre of the BR fingers over time:  python3 cong_cu/vet_bong.py LOG.log"""
 import re, sys
 o = None
 for l in open(sys.argv[1], errors='replace'):

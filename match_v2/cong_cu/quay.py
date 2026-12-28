@@ -1,6 +1,6 @@
-"""quay.py RA.mp4 : ghi anh may quay trong san (topic Gazebo /may_quay/image) thanh video theo gio mo phong, tat bang SIGINT/SIGTERM.
-Gio mo phong cua khung dau ghi vao RA.txt. Khung nao toi thieu thi lap lai khung truoc nen video luon dung toc do that cua tran.
-Doc thang tu Gazebo (khong qua ROS), nen video bang OpenCV + GStreamer (x264): khong can ffmpeg."""
+"""quay.py OUT.mp4 : records the arena camera (Gazebo topic /may_quay/image) to a video in simulation time; stop with SIGINT/SIGTERM.
+The simulation time of the first frame is written to OUT.txt. Missing frames are filled by repeating the previous one, so the video always runs at the true speed of the match.
+Reads directly from Gazebo (not through ROS) and encodes with OpenCV + GStreamer (x264): no ffmpeg needed."""
 import queue
 import signal
 import sys
@@ -14,7 +14,7 @@ Q, stop = queue.Queue(200), []
 
 
 def mo(ten, w, h, q):
-    """Bo ghi x264 qua GStreamer; q: muc nen (nho = dep)."""
+    """x264 writer through GStreamer; q: quantizer (small = better quality)."""
     v = cv2.VideoWriter(f'appsrc ! videoconvert ! video/x-raw,format=I420 ! x264enc pass=quant quantizer={q} speed-preset=veryfast key-int-max=50 ! video/x-h264,profile=high ! h264parse ! mp4mux faststart=true ! filesink location="{ten}"',
                         cv2.CAP_GSTREAMER, 0, float(FPS), (w, h))
     assert v.isOpened(), 'khong mo duoc bo ghi video (thieu goi gstreamer1.0-plugins-ugly?)'

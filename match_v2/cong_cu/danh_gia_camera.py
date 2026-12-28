@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""So ket qua doc anh cua camera voi vi tri that trong Gazebo.  python3 danh_gia_camera.py THU_MUC [THU_MUC ...]"""
+"""Compare the camera's readings with the true positions in Gazebo.  python3 danh_gia_camera.py FOLDER [FOLDER ...]"""
 import bisect, glob, json, math, sys
 import numpy as np
 
@@ -31,7 +31,7 @@ def main():
                     if len(q) != 1:
                         continue
                     v = q[0][3:5]
-                    if max(map(abs, v)) < 0.94:                       # khoi xoay hon 20 do: 'huong truc san' khong con ro nghia
+                    if max(map(abs, v)) < 0.94:                       # block rotated more than 20 degrees: 'direction along the field axis' is no longer meaningful
                         continue
                     add('Sky o kho, huong nua do', None if w is None else w[int(abs(v[1]) > abs(v[0]))] * v[int(abs(v[1]) > abs(v[0]))] > 0)
                 else:

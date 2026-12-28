@@ -1,12 +1,12 @@
-"""mpc.py : MPC toan than cho luc kep / tha khoi: than xe va truc bu cua tay (tay truot, hoac hai ngon dich ngang) duoc tinh CHUNG trong mot bai toan,
-de xe quay dau lien tuc (khong dung lai) trong khi tay dung yen so voi san. Chi can numpy: QP giai bang ADMM (kieu OSQP), ma tran tinh san.
+"""mpc.py : whole-body MPC for gripping / releasing: the robot body and the compensating arm axis (the slide, or both fingers shifting sideways) are computed TOGETHER in one problem,
+so the robot reverses continuously (without stopping) while the hand stays still relative to the floor. Needs only numpy: the QP is solved with ADMM (OSQP style), with precomputed matrices.
 
-Theo huong vao u: b = vi tri than so voi diem quay dau (am khi con dang toi), e = tay vuon them bao nhieu so voi luc xe o diem quay dau.
-Tay dung yen tai khoi  <=>  b + e = 0 va vb + ve = 0, bat buoc trong 'cua so' tu buoc k0, dai m buoc."""
+Along the approach direction u: b = body position relative to the reversal point (negative while approaching), e = extra arm extension relative to the reversal point.
+Hand still at the block  <=>  b + e = 0 and vb + ve = 0, enforced within the 'window' that starts at step k0 and lasts m steps."""
 import math
 import numpy as np
 
-TS = 0.04                    # buoc du doan; moi 4 nhip dieu khien (100 Hz) giai lai mot lan
+TS = 0.04                    # prediction steps; solved again every 4 control ticks (100 Hz)
 
 
 class TurnMPC:
@@ -24,7 +24,7 @@ class TurnMPC:
         self.cache, self.warm = {}, None
 
     def _mat(self, k0, m):
-        """Ma tran rang buoc va nghich dao KKT cho mot vi tri cua so (tinh mot lan roi nho lai)."""
+        """Constraint matrix and KKT inverse for one window position (computed once, then cached)."""
         key = (k0, m)
         if key not in self.cache:
             N, O, E = self.N, np.zeros((self.N, self.N)), np.eye(self.N)
@@ -43,18 +43,18 @@ class TurnMPC:
         return self
 
     def t_turn(self, b, v):
-        """Thoi gian ngan nhat de than xe toi diem quay dau (b = 0) voi van toc 0."""
+        """Shortest time for the body to reach the reversal point (b = 0) with zero speed."""
         d, a = max(-b, 0.0), self.ab
         if v < 0:
             return -v / a + self.t_turn(b - v * v / (2 * a), 0.0)
-        if d <= v * v / (2 * a):                                     # phai phanh ngay tu bay gio
+        if d <= v * v / (2 * a):                                     # must brake from now on
             return v / a
         vp = min(math.sqrt(a * d + v * v / 2), max(self.vmax, v))
         s = (2 * vp * vp - v * v) / (2 * a)
         return (2 * vp - v) / a + max(d - s, 0.0) / vp
 
     def solve(self, b, vb, e, ve, k0, m, vmax, vout, elim, over=0.01, it=60):
-        """Tra ve (gia toc than [N], gia toc tay [N], sai lech lon nhat cua cua so (m))."""
+        """Returns (body acceleration [N], arm acceleration [N], largest error within the window (m))."""
         N, t = self.N, self.tk
         k0 = min(k0, N - m)
         A, K, KA, rho = self._mat(k0, m)

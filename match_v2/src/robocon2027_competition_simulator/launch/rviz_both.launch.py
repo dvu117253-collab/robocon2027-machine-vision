@@ -48,7 +48,7 @@ def generate_launch_description():
         DeclareLaunchArgument('robot_BR_blue_map_y', default_value='0.0'),
         DeclareLaunchArgument('robot_BR_blue_map_yaw', default_value='0.0'),
 
-        # 6. Tong hop TF cua hai robot
+        # 6. Merge the TF of both robots
         Node(
             package='robocon2027_competition_simulator',
             executable='tf_aggregator',
@@ -95,7 +95,7 @@ def generate_launch_description():
             parameters=[{'use_sim_time': True}],
         ),
 
-        # 9. Mo RViz2 hien thi ca hai robot
+        # 9. Open RViz2 showing both robots
         Node(
             package='rviz2',
             executable='rviz2',

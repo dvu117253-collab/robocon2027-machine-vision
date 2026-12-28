@@ -1,7 +1,7 @@
 <?xml version="1.0"?>
 <robot name="robot_BR_red" xmlns:xacro="http://www.ros.org/wiki/xacro" xmlns:gz="http://gazebosim.org/schema">
   <xacro:arg name="sensors" default="true"/>
-  <!-- giu tuong thich voi launch cua thay -->
+  <!-- kept for compatibility with the instructor's launch file -->
   <xacro:arg name="prefix" default="robot_BR_red/"/>
   <xacro:arg name="robot_ns" default="robot_BR_red"/>
   <xacro:arg name="robot_color" default="red"/>

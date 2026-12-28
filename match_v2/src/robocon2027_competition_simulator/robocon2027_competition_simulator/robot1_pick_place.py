@@ -59,7 +59,7 @@ class robot_BR_redPickPlace(Node):
                                '/robot_BR_red/lift_position_controller/commands')
         self.declare_parameter('gripper_topic',
                                '/robot_BR_red/gripper_position_controller/commands')
-        # Initial pose assumptions (điều chỉnh cho khớp với vị trí spawn của robot_BR_red)
+        # Initial pose assumptions (adjust to match the spawn position of robot_BR_red)
         self.declare_parameter('send_init_pose', True)
         self.declare_parameter('init_x', -4.5)
         self.declare_parameter('init_y', -4.5)
@@ -190,11 +190,11 @@ class robot_BR_redPickPlace(Node):
         msg.pose.pose.orientation.z = math.sin(yaw / 2.0)
         msg.pose.pose.orientation.w = math.cos(yaw / 2.0)
 
-        # Ma trận hiệp phương sai (covariance 6x6): đặt độ tin cậy cao cho x, y, yaw
+        # Covariance matrix (6x6): high confidence for x, y, yaw
         cov = [0.0] * 36
-        cov[0] = 0.05   # Phương sai trục X (m^2)
-        cov[7] = 0.05   # Phương sai trục Y (m^2)
-        cov[35] = 0.03  # Phương sai góc Yaw (rad^2)
+        cov[0] = 0.05   # Variance along X (m^2)
+        cov[7] = 0.05   # Variance along Y (m^2)
+        cov[35] = 0.03  # Yaw variance (rad^2)
         msg.pose.covariance = cov
 
         self.init_pose_pub.publish(msg)
@@ -332,7 +332,7 @@ class robot_BR_redPickPlace(Node):
                 Phase.NAV_PICK)
             return
         if self.phase == Phase.INIT_POSE:
-            # Gửi lặp lại mỗi 0.5s trong thời gian chờ để đảm bảo AMCL/SLAM nhận được
+            # Resend every 0.5 s while waiting, to make sure AMCL/SLAM receives it
             if now - self.last_init_pose_time >= 0.50:
                 self.publish_initial_pose()
                 self.last_init_pose_time = now

@@ -65,7 +65,7 @@
     <update_rate>15</update_rate>
 
     <topic>/$(arg robot_ns)/scan</topic>
-    <!-- Frame ID phải trùng với frame trong URDF -->
+    <!-- The frame ID must match the frame in the URDF -->
     <gz_frame_id>${p}laser_link</gz_frame_id>
     <lidar>
       <scan>

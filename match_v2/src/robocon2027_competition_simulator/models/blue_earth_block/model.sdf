@@ -5,7 +5,7 @@
 
     <link name="box_link">
 
-      <!-- Khối lượng 0.6 kg, tâm khối tại tâm hình hộp -->
+      <!-- Mass 0.6 kg, centre of mass at the centre of the box -->
       <inertial>
         <mass>0.6</mass>
         <inertia>
@@ -18,7 +18,7 @@
         </inertia>
       </inertial>
 
-      <!-- Hình hộp màu xanh -->
+      <!-- Blue box -->
       <visual name="box_visual">
         <geometry>
           <box>
@@ -32,7 +32,7 @@
         </material>
       </visual>
 
-      <!-- Vùng va chạm -->
+      <!-- Collision geometry -->
       <collision name="box_collision">
         <geometry>
           <box>

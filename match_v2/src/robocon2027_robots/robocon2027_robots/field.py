@@ -1,20 +1,20 @@
-"""Hinh hoc san dau trong he "do" (doi do x<0). Doi xanh dung phep guong x -> -x."""
+"""Field geometry in the "red" frame (red team x<0). The blue team mirrors x -> -x."""
 import math
 
 L1, L2 = 0.6, 0.9
 EB, SB = 0.35, 0.20
 
 def terrain(x, y):
-    """Do cao san tai (x, y) theo mesh san cua thay (doi xung guong)."""
+    """Floor height at (x, y) from the instructor's field mesh (the two teams are symmetric)."""
     ax, ay = abs(x), abs(y)
     if ax <= 1.497 and ay <= 1.497:
         return L2
     if ax <= 1.797 and ay <= 0.5:
         return 0.75
     if ax <= 3.0 and ay <= 3.0:
-        if ay >= 2.955 or (ax >= 2.952 and not -1.80 < y < -0.79):   # go mep L1 cao 50 mm
+        if ay >= 2.955 or (ax >= 2.952 and not -1.80 < y < -0.79):   # L1 edge strip, 50 mm high
             return L1 + 0.05
-        if ax > 2.975:                                 # moi ghep luoi tai cua Transfer: nhac nhe tung truc
+        if ax > 2.975:                                 # collision mesh seams of the Transfer: lift each axle slightly
             return L1 + 0.012
         return L1
     if ax <= 3.997:
@@ -30,11 +30,11 @@ def terrain(x, y):
             return 0.15
     return 0.0
 
-# Khoi Earth: cot (ix 0..4, iy 0..1), moi cot 2 lop
+# Earth blocks: columns (ix 0..4, iy 0..1), 2 layers per column
 def earth_col(ix, iy):
     return (-5.325 + 0.41 * ix, 4.675 + 0.50 * iy)
 
-# Sky: (cot, hang) -> huong nua mau DO (vector don vi) trong he do
+# Sky: (column, row) -> direction of the RED half (unit vector) in the red frame
 _SKY = [(0, 0, 'h', 'r'), (2, 0, 'v', 'b'), (4, 0, 'h', 'b'), (1, 1, 'v', 'r'), (3, 1, 'v', 'r'),
         (0, 2, 'h', 'b'), (4, 2, 'h', 'r'), (1, 3, 'v', 'b'), (3, 3, 'v', 'b'),
         (0, 4, 'h', 'r'), (2, 4, 'v', 'r'), (4, 4, 'h', 'b')]

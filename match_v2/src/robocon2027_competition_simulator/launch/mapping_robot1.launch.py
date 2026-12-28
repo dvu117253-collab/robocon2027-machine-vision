@@ -23,7 +23,7 @@ def generate_launch_description():
 
     slam_params_file = LaunchConfiguration('slam_params_file')
 
-    # Khai báo dưới dạng LifecycleNode để điều khiển chuyển trạng thái trực tiếp
+    # Declared as a LifecycleNode so state changes can be controlled directly
     slam_toolbox = LifecycleNode(
         package='slam_toolbox',
         executable='async_slam_toolbox_node',
@@ -34,7 +34,7 @@ def generate_launch_description():
             slam_params_file,
             {
                 'use_sim_time': True,
-                # Tắt bond để tránh lỗi bad_weak_ptr
+                # Disable bond to avoid the bad_weak_ptr error
                 'use_lifecycle_manager': False,
                 'min_laser_range': 0.30,
                 'max_laser_range': 8.0,
@@ -52,7 +52,7 @@ def generate_launch_description():
         ],
     )
 
-    # Bước 1: Tự động gửi lệnh CONFIGURE ngay khi node khởi tạo
+    # Step 1: send CONFIGURE automatically as soon as the node starts
     configure_event = EmitEvent(
         event=ChangeState(
             lifecycle_node_matcher=matches_action(slam_toolbox),
@@ -60,7 +60,7 @@ def generate_launch_description():
         )
     )
 
-    # Bước 2: Ngay khi chuyển sang trạng thái 'inactive' (configure xong), tự động gửi lệnh ACTIVATE
+    # Step 2: as soon as it becomes 'inactive' (configured), send ACTIVATE automatically
     activate_event = RegisterEventHandler(
         OnStateTransition(
             target_lifecycle_node=slam_toolbox,

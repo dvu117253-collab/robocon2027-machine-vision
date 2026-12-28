@@ -1,5 +1,5 @@
 <?xml version="1.0"?>
-<!-- May quay phim dung yen phia nam san, chi de quay video: khong co hinh, khong va cham nen robot khong thay -->
+<!-- Fixed film camera south of the field, for video recording only: no visual, no collision, so the robots cannot see it -->
 <sdf version="1.9"><model name="may_quay"><static>true</static><pose>0 -10.5 8.5 0 0.765 1.5708</pose><link name="link">
   <sensor name="cam" type="camera">
     <always_on>1</always_on><update_rate>25</update_rate><topic>may_quay/image</topic>

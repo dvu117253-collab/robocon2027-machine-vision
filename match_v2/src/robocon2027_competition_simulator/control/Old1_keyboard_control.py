@@ -15,21 +15,21 @@ from std_msgs.msg import Float64MultiArray
 HELP = """
 ================ ROBOT TELEOP =================
 
-  W / S : Tiến / Lùi
-  A / D : Quay trái / Quay phải
-  SPACE : Dừng đế robot
+  W / S : Forward / Back
+  A / D : Turn left / Turn right
+  SPACE : Stop the robot base
 
-  I / K : Nâng / Hạ tay nâng
-  J / L : Mở rộng / Đóng tay gắp
+  I / K : Raise / Lower the lift
+  J / L : Open / Close the gripper
 
-  + / - : Tăng / giảm tốc độ di chuyển
-  Q     : Thoát chương trình
+  + / - : Increase / decrease driving speed
+  Q     : Quit
 
 ================================================
-Lưu ý:
-- Đế robot tiếp tục di chuyển cho đến khi đổi lệnh
-  hoặc nhấn SPACE.
-- Khi thoát, chương trình gửi lệnh dừng đế robot.
+Note:
+- The robot base keeps moving until the command changes
+  or SPACE is pressed.
+- On exit the program sends a stop command to the robot base.
 ================================================
 """
 

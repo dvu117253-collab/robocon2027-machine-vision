@@ -214,8 +214,8 @@ def make_cube_grid(context):
         f'first cube center=({origin_x:.2f}, {origin_y:.2f}).'
     )
 
-      # Spawn 12 skyblocks theo bo cuc 5x5 trong hinh (bo trong o giua).
-    # vertical = trai/phai (chia theo truc X); horizontal = tren/duoi (chia theo truc Y).
+      # Spawn 12 sky blocks in the 5x5 layout of the drawing (empty in the centre cell).
+    # vertical = left/right (split along X); horizontal = top/bottom (split along Y).
     sky_pattern = [
         (0, 0, 'horizontal', 'red'),
         (2, 0, 'vertical',   'blue'),
@@ -370,7 +370,7 @@ def generate_launch_description():
     """Run only the competition world and field objects on Machine 1."""
     package_share = get_package_share_directory('robocon2027_competition_simulator')
     world_file = os.path.join(package_share, 'worlds', 'robocon2027_arena.sdf')
-    if os.environ.get('TOC_DO'):                # mo phong cham hon gio thuc (vd 0.6) de may yeu / dang ban van tinh kip
+    if os.environ.get('TOC_DO'):                # simulate slower than real time (e.g. 0.6) so that a slow / busy computer can keep up
         world = open(world_file).read()
         slow = world.replace('<real_time_factor>1</real_time_factor>', '<real_time_factor>%g</real_time_factor>' % float(os.environ['TOC_DO']), 1)
         assert slow != world or float(os.environ['TOC_DO']) == 1.0, 'khong tim thay real_time_factor trong ' + world_file

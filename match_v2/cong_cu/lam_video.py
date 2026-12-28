@@ -1,4 +1,4 @@
-"""lam_video.py THU_MUC RA.mp4 : cat tran.mp4 tu 2 s truoc luc bat dau tran, gan dong ho va diem (diem.txt)."""
+"""lam_video.py FOLDER OUT.mp4 : cuts tran.mp4 from 2 s before the start of the match and overlays the clock and scores (diem.txt)."""
 import os
 import sys
 import cv2
@@ -10,14 +10,14 @@ from quay import FPS, mo  # noqa: E402
 d, out = sys.argv[1:3]
 END, TRUOC, SAU = 180.0, 2.0, 4.0
 t0 = float(open(f'{d}/tran.txt').read())
-R = np.array([list(map(float, q.split())) for q in open(f'{d}/diem.txt') if len(q.split()) == 4])      # gio mo phong, gio tran, do, xanh
+R = np.array([list(map(float, q.split())) for q in open(f'{d}/diem.txt') if len(q.split()) == 4])      # simulation time, match time, red, blue
 bat_dau = R[0, 0] - R[0, 1]
 F = ImageFont.truetype('/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf', 40)
 kho = {}
 
 
 def chu(t, mau):
-    """Chu vien den (co dau tieng Viet), nho lai de khoi ve moi khung."""
+    """Text with a black outline (supports accents), cached to avoid redrawing every frame."""
     if (t, mau) not in kho:
         w = int(F.getlength(t)) + 12
         a = Image.new('RGBA', (w, 58), (0, 0, 0, 0))

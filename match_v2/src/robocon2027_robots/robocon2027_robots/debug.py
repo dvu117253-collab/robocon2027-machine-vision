@@ -3,7 +3,7 @@ from .size import measure
 
 
 def truth(r):
-    """Toa do that, CHI de do dac / ghi nhat ky; chien thuat khong doc."""
+    """True positions, ONLY for measurement / logging; the strategy does not read them."""
     if not hasattr(r, '_truth'):
         from .world import Blocks
         r._truth = getattr(r.see, 'b', None) or Blocks(r, hz=25)
@@ -11,7 +11,7 @@ def truth(r):
 
 
 def compare(r, what, x, y, small=True, zmax=9.0):
-    """Ghi nhat ky: cho robot NHIN thay (x, y) lech bao nhieu so voi khoi that gan nhat, va robot tu dinh vi lech bao nhieu."""
+    """Log: how far the position (x, y) SEEN by the robot is from the nearest real block, and how far off the robot's self-localisation is."""
     B = truth(r)
     L = [(math.hypot(r.m * p[0] - x, p[1] - y), k, r.m * p[0] - x, p[1] - y) for k, p in list(B.p.items()) if k.startswith('cube_') and ('sky' in k) == small and p[2] < zmax]
     if L and r.robot in B.p:
@@ -21,7 +21,7 @@ def compare(r, what, x, y, small=True, zmax=9.0):
 
 
 def tracer(r, q):
-    """TRACE=robot,t0,t1,dt,khoi..: trang thai robot + vi tri khoi trong he robot (tien, ngang, cao, lech goc)."""
+    """TRACE=robot,t0,t1,dt,block..: robot state + block positions in the robot frame (forward, sideways, up, angle error)."""
     T0, T1, DT = float(q[1]), float(q[2]), float(q[3]) if len(q) > 3 else 0.2
     n, B = T0, truth(r)
     while True:
@@ -37,7 +37,7 @@ def tracer(r, q):
                 k = k if k.startswith('mus') else 'cube_' + k
                 if k in B.p:
                     p = B.p[k]; dx, dy = r.m * p[0] - r.x, p[1] - r.y; c, s = math.cos(r.yaw), math.sin(r.yaw)
-                    V = [(r.m * v[0] * c + v[1] * s, v[2]) for v in (B.axis(k, q3) for q3 in ((1, 0, 0), (0, 1, 0), (0, 0, 1)))]      # goc lan that quanh truc ngang (0 = phang)
+                    V = [(r.m * v[0] * c + v[1] * s, v[2]) for v in (B.axis(k, q3) for q3 in ((1, 0, 0), (0, 1, 0), (0, 0, 1)))]      # true roll angle around the horizontal axis (0 = flat)
                     v = max(V, key=lambda q2: math.hypot(*q2)); a = math.atan2(v[1], v[0])
                     o += ' | %s tien %.3f ngang %.3f cao %.3f lan %.1f up %.2f' % (k[5:], c*dx + s*dy, -s*dx + c*dy, p[2] - r.z, (math.degrees(a) + 45) % 90 - 45, B.axis(k, (0, 0, 1))[2])
             print('  T%.2f %.3f %.3f %.3f yaw%.1f p%.1f r%.1f v(%.2f %.2f %.1f) leg %s sl %.2f li %.2f f %.3f %.3f d %.2f %.2f%s' % (t, r.x, r.y, r.z, math.degrees(r.yaw), math.degrees(r.pitch), math.degrees(r.roll), *r.vcmd, ' '.join('%.2f' % l for l in r.legs), r.j('slide_joint'), r.j('lift_joint'), r.j('left_finger_joint'), r.j('right_finger_joint'), r.j('left_disc_joint'), r.j('right_disc_joint'), o), flush=True)
@@ -45,7 +45,7 @@ def tracer(r, q):
 
 
 def _rel(B, rn, k):
-    """Vi tri va hai truc cua khoi k trong he than robot rn (cung mot khung du lieu nen khong lech tre)."""
+    """Position and two axes of block k in the body frame of robot rn (from the same data frame, so no delay error)."""
     _, _, _, x, y, z, w = B.p[rn]
     def inv(v):
         a, b, c = v; x_, y_, z_ = -x, -y, -z
@@ -56,7 +56,7 @@ def _rel(B, rn, k):
 
 
 def watcher(r):
-    """Bao ngay khi mot khoi dang kep bi troi (>12 mm) hoac lat (>6 do) trong tay."""
+    """Report as soon as a gripped block drifts (>12 mm) or tilts (>6 degrees) in the hand."""
     B, ref, t0, last = truth(r), {}, None, None
     seen, ntf = None, r.t
     ang = lambda a, b: math.degrees(math.acos(max(-1.0, min(1.0, sum(i*j for i, j in zip(a, b))))))
@@ -65,7 +65,7 @@ def watcher(r):
     while True:
         if max(abs(v) for v in r.vcmd) > 0.05:
             slow = r.t
-        if r.sensing and r.robot in B.p and B.p[r.robot] is not seen:       # sai so tu dinh vi luc cham (toa do that tre ~1-2 nhip nen chi do khi di cham)
+        if r.sensing and r.robot in B.p and B.p[r.robot] is not seen:       # self-localisation error at low speed (the true position is ~1-2 ticks late, so measure only when slow)
             seen = B.p[r.robot]
             if math.hypot(*r.v[:2]) < 0.05:
                 e = math.hypot(r.m * seen[0] - r.x, seen[1] - r.y)
@@ -105,7 +105,7 @@ def watcher(r):
 
 
 def foes(r):
-    """Vi tri BR doi thu do lidar do so voi that, va khoang cach that giua hai BR."""
+    """Opponent BR position from the lidar against the truth, and the true distance between the two BRs."""
     B, t1, near = truth(r), 0.0, 9.0
     f = r.robot.replace('red', '#').replace('blue', 'red').replace('#', 'blue')
     while True:
@@ -122,7 +122,7 @@ def foes(r):
 
 
 def held(r):
-    """Khoi dang kep THAT SU lech bao nhieu (mm) doc theo tay so voi tam dia, va nghieng bao nhieu do."""
+    """How far (mm) the held block REALLY is from the disc centre along the arm, and its tilt in degrees."""
     B, xc = truth(r), 0.10 + r.j('slide_joint')
     if r.robot not in B.p:
         return '?'
@@ -135,7 +135,7 @@ def held(r):
 
 
 def halted(r):
-    """Sau khi het gio: xe dung sau bao lau, bao xa, 5 s sau co troi / nghieng khong (toa do that)."""
+    """After time-out: how long and how far until the robot stops, and whether it drifts / tilts 5 s later (true positions)."""
     B = truth(r)
     while r.halt is None or r.robot not in B.p:
         yield
@@ -153,7 +153,7 @@ def halted(r):
 
 
 def skyrel(r, x, y, what):
-    """Khoi Sky gan (x, y) nhat THAT SU lech bao nhieu so voi tam hai dia kep: doc tay, ngang, len (mm), xoay (do)."""
+    """How far the Sky block nearest to (x, y) REALLY is from the centre of the two gripper discs: along the arm, sideways, up (mm), rotation (degrees)."""
     B, m = truth(r), r.m
     if r.robot not in B.p:
         return
@@ -175,7 +175,7 @@ def skyrel(r, x, y, what):
 
 
 class Size:
-    """Kich thuoc that cua robot trong tran (luat 11.6, 11.7: dai 1400, cao 1200 mm). Bao moi khi vuot moc cu 5 mm."""
+    """True robot dimensions during the match (rules 11.6, 11.7: length 1400, height 1200 mm). Reports each time the old maximum is exceeded by 5 mm."""
     def __init__(self):
         self.L, self.H = 1.30, 1.15
 

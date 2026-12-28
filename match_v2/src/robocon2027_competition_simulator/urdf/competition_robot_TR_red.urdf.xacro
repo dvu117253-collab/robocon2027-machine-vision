@@ -31,7 +31,7 @@
   <xacro:wheel n="right_front_wheel" x="0.225" y="-0.275"/>
   <xacro:wheel n="right_rear_wheel" x="-0.225" y="-0.275"/>
 
-  <!-- Cụm nâng hiện tại -->
+  <!-- Current lift assembly -->
   <link name="${p}lift_carriage">
     <inertial><mass value="1.2"/><inertia ixx="0.02" ixy="0" ixz="0" iyy="0.02" iyz="0" izz="0.02"/></inertial>
     <visual><geometry><box size="0.1 0.03 0.1"/></geometry><material name="red"/></visual>
@@ -44,7 +44,7 @@
     <dynamics damping="8" friction="2"/>
   </joint>
 
-  <!-- Bàn trượt ra/vào theo trục X: hành trình 300 mm -->
+  <!-- Slide in/out along X: travel 300 mm -->
   <link name="${p}slide_stage">
     <inertial><mass value="0.8"/><inertia ixx="0.01" ixy="0" ixz="0" iyy="0.01" iyz="0" izz="0.01"/></inertial>
     <visual><geometry><box size="0.5 0.03 0.05"/></geometry><material name="steel"/></visual>
@@ -57,7 +57,7 @@
     <dynamics damping="12" friction="2"/>
   </joint>
 
-  <!-- Khớp xoay thứ nhất: xoay cụm gắp quanh trục Y (pitch) -->
+  <!-- First rotary joint: rotates the gripper about Y (pitch) -->
   <link name="${p}wrist_pitch_link">
     <inertial><mass value="0.35"/><inertia ixx="0.004" ixy="0" ixz="0" iyy="0.004" iyz="0" izz="0.004"/></inertial>
     <visual>
@@ -76,7 +76,7 @@
     <dynamics damping="2" friction="0.2"/>
   </joint>
 
-  <!-- Khớp xoay thứ hai: xoay cụm gắp quanh trục x (roll) -->
+  <!-- Second rotary joint: rotates the gripper about X (roll) -->
   <link name="${p}wrist_roll_link">
     <inertial><mass value="0.35"/><inertia ixx="0.004" ixy="0" ixz="0" iyy="0.004" iyz="0" izz="0.004"/></inertial>
     <visual><geometry><cylinder radius="0.06" length="0.03"/></geometry><material name="steel"/></visual>
@@ -89,7 +89,7 @@
     <dynamics damping="2" friction="0.2"/>
   </joint>
 
-  <!-- Đế tay gắp gắn sau hai khớp xoay -->
+  <!-- Gripper base mounted after the two rotary joints -->
   <link name="${p}gripper_base">
     <inertial><mass value="0.5"/><inertia ixx="0.008" ixy="0" ixz="0" iyy="0.008" iyz="0" izz="0.008"/></inertial>
     <visual><geometry><box size="0.08 0.34 0.03"/></geometry><material name="red"/></visual>
@@ -137,7 +137,7 @@
     <update_rate>15</update_rate>
 
     <topic>/$(arg robot_ns)/scan</topic>
-    <!-- Frame ID phải trùng với frame trong URDF -->
+    <!-- The frame ID must match the frame in the URDF -->
     <gz_frame_id>${p}laser_link</gz_frame_id>
     <lidar>
       <scan>
@@ -158,9 +158,9 @@
   </sensor>
 </gazebo>
 
-  <!-- Camera đặt ở độ cao 50 cm tính từ mặt sàn.
-       base_link có gốc tại z=0.15 m so với base_footprint,
-       vì vậy camera_joint có z=0.35 m so với base_link. -->
+  <!-- Camera mounted 50 cm above the floor.
+       base_link has its origin at z=0.15 m relative to base_footprint,
+       so camera_joint is at z=0.35 m relative to base_link. -->
   <link name="${p}camera_link">
     <inertial>
       <origin xyz="0 0 0"/>
@@ -177,7 +177,7 @@
     </collision>
   </link>
 
-  <!-- Camera hướng về phía trước robot theo trục +X -->
+  <!-- Camera looks ahead of the robot along +X -->
   <joint name="${p}camera_fixed" type="fixed">
     <parent link="${p}base_link"/>
     <child link="${p}camera_link"/>
@@ -219,7 +219,7 @@
     <joint name="${p}left_finger_joint"><command_interface name="position"><param name="min">-0.0825</param><param name="max">0.0825</param></command_interface><state_interface name="position"/><state_interface name="velocity"/></joint>
     <joint name="${p}right_finger_joint"><command_interface name="position"><param name="min">-0.0825</param><param name="max">0.0825</param></command_interface><state_interface name="position"/><state_interface name="velocity"/></joint>
   </ros2_control>
-<!-- Cấu hình ma sát cao và chống trượt cho ngón kẹp trái -->
+<!-- High friction, anti-slip settings for the left gripper finger -->
   <gazebo reference="${p}left_finger">
     <collision>
       <surface>
@@ -241,7 +241,7 @@
     </collision>
   </gazebo>
 
-  <!-- Cấu hình ma sát cao và chống trượt cho ngón kẹp phải -->
+  <!-- High friction, anti-slip settings for the right gripper finger -->
   <gazebo reference="${p}right_finger">
     <collision>
       <surface>

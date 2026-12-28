@@ -25,7 +25,7 @@ class CompetitionManager(Node):
         self.get_logger().info('Ready. Call /competition/start.')
 
     def now(self):
-        """Gio mo phong (use_sim_time): may cham thi tran van du 180 giay trong san, khong bi cat ngan."""
+        """Simulation time (use_sim_time): on a slow computer the match still lasts the full 180 seconds in the arena and is not cut short."""
         return self.get_clock().now().nanoseconds * 1e-9
 
     def start(self, req, res):

@@ -16,23 +16,23 @@ from std_msgs.msg import Float64MultiArray
 HELP = """
 ================ ROBOT TELEOP =================
 
-  W / S : Tiến / Lùi
-  A / D : Quay trái / Quay phải
-  SPACE : Dừng đế robot
+  W / S : Forward / Back
+  A / D : Turn left / Turn right
+  SPACE : Stop the robot base
 
-  I / K : Nâng / Hạ tay nâng
-  J / L : Mở rộng / Đóng tay gắp
+  I / K : Raise / Lower the lift
+  J / L : Open / Close the gripper
 
-  Q / Z : Tăng / giảm vận tốc tuyến tính
-  E / C : Tăng / giảm vận tốc góc
+  Q / Z : Increase / decrease linear speed
+  E / C : Increase / decrease angular speed
 
-  Ctrl+C / Ctrl+Z / ESC : Thoát chương trình
+  Ctrl+C / Ctrl+Z / ESC : Quit
 
 ================================================
-Lưu ý:
-- Đế robot tiếp tục di chuyển cho đến khi đổi lệnh
-  hoặc nhấn SPACE.
-- Khi thoát, chương trình gửi lệnh dừng đế robot.
+Note:
+- The robot base keeps moving until the command changes
+  or SPACE is pressed.
+- On exit the program sends a stop command to the robot base.
 ================================================
 """
 
@@ -157,7 +157,7 @@ class RobotTeleop(Node):
             self.gripper_position + self.gripper_step,
             self.gripper_max
         )
-        # Gửi mảng 2 phần tử cho cả 2 ngón kẹp [left_finger, right_finger]
+        # Send a 2-element array for both gripper fingers [left_finger, right_finger]
         self.publish_position(
             self.gripper_pub,
             [self.gripper_position, self.gripper_position]
@@ -171,7 +171,7 @@ class RobotTeleop(Node):
             self.gripper_position - self.gripper_step,
             self.gripper_min
         )
-        # Gửi mảng 2 phần tử cho cả 2 ngón kẹp [left_finger, right_finger]
+        # Send a 2-element array for both gripper fingers [left_finger, right_finger]
         self.publish_position(
             self.gripper_pub,
             [self.gripper_position, self.gripper_position]

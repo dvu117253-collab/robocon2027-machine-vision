@@ -1,5 +1,5 @@
-"""Soat mot loat tran:  python3 cong_cu/soat_loat.py loat10
-Ngoai diem so: xe dung yen > 25 s khi chua xong viec, so lan kep hut, cot hong, lat xe, do lech cot luc kep lon nhat."""
+"""Audits a batch of matches:  python3 cong_cu/soat_loat.py loat10
+Besides the score: robots standing still > 25 s with work left, missed grips, failed columns, tip-overs, largest column misalignment when gripping."""
 import glob
 import json
 import os

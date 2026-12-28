@@ -1,5 +1,5 @@
-"""Nhin khoi quanh robot. API chung: at(x, y, r) -> (cx, cy, z_dinh) neu co khoi dung yen, None neu trong.
-Truth: lay toa do that tu Gazebo (percept:=gazebo, chi de so sanh). Mac dinh robot dung eyes.Eyes (lidar + camera), cung cac ham nay."""
+"""Looks at the blocks around the robot. Common API: at(x, y, r) -> (cx, cy, z_top) if a block stands still there, None if empty.
+Truth: true positions from Gazebo (percept:=gazebo, for comparison only). By default the robots use eyes.Eyes (lidar + camera) with the same functions."""
 import math
 from .field import sky_blocks
 
@@ -38,12 +38,12 @@ class Truth:
                 L.append((px, p[1], p[2] + h))
         if not L:
             return None
-        lo = min(L, key=lambda q: q[2])             # vung tim rong co the lan khoi le: chi lay chong tren khoi thap nhat
+        lo = min(L, key=lambda q: q[2])             # a wide search area may include a stray block: take only the stack standing on the lowest block
         L = [q for q in L if math.hypot(q[0] - lo[0], q[1] - lo[1]) < 0.13]
-        n = len(L)                                  # chong khoi co the lech nhau: ngam vao giua
+        n = len(L)                                  # stacked blocks may be misaligned: aim at the middle
         return sum(q[0] for q in L) / n, sum(q[1] for q in L) / n, max(q[2] for q in L)
     def near(self, x, y, z, r=0.12):
-        """Tam khoi gan diem (x, y, z) nhat trong ban kinh r (ke ca khoi dang nam trong tay), None neu khong co."""
+        """Centre of the block nearest to (x, y, z) within radius r (including the block in the hand), None if there is none."""
         L = [(math.dist((self.n.m * p[0], p[1], p[2]), (x, y, z)), self.n.m * p[0], p[1], p[2]) for k, p in list(self.b.p.items()) if k.startswith('cube_')]
         q = min(L, default=None)
         return q[1:] if q and q[0] < r else None
@@ -52,22 +52,22 @@ class Truth:
         return f'({x:.2f} {y:.2f}) con khoi: {not self.clear(x, y)}'
 
     def sky_near(self, x, y):
-        """Khoi Sky gan (x, y) nhat dang o dau (de ghi nhat ky)."""
+        """Where the Sky block nearest to (x, y) is (for logging)."""
         L = [(math.hypot(self.n.m * p[0] - x, p[1] - y), k[5:], round(self.n.m * p[0], 2), round(p[1], 2), round(p[2], 2)) for k, p in list(self.b.p.items()) if 'sky' in k]
         return min(L, default=None)
 
     def clear(self, x, y, r=0.22):
-        """Khong con khoi nao (ke ca dang di chuyen) trong o vuong nua canh r."""
+        """No block left (including moving ones) in the square with half side r."""
         return not any(k.startswith('cube_') and abs(self.n.m * p[0] - x) < r and abs(p[1] - y) < r and p[2] > 0.5 for k, p in list(self.b.p.items()))
 
     def height(self, x, y, r=0.28):
-        """Noc cao nhat cua dong khoi trong o vuong nua canh r (0 = trong). Dung de biet o xay da co ai dat chua."""
+        """Highest top of the blocks in the square with half side r (0 = empty). Used to know whether someone has built on a cell."""
         L = [p[2] + (0.10 if 'sky' in k else 0.175) for k, p in list(self.b.p.items())
              if k.startswith('cube_') and p[2] > 0.5 and abs(self.n.m * p[0] - x) < r and abs(p[1] - y) < r]
         return max(L, default=0.0)
 
     def color_up(self, x, y, r=0.2):
-        """Mau ngua len cua khoi Sky tren dinh thap: +1 mau minh, -1 mau doi thu, 0 khong ro, None khong co Sky."""
+        """Upper colour of the Sky block on top of the tower: +1 ours, -1 the opponent's, 0 unclear, None no Sky."""
         for k, p in list(self.b.p.items()):
             if 'sky' in k and p[2] > 1.2 and abs(self.n.m * p[0] - x) < r and abs(p[1] - y) < r:
                 v = self.n.m * self.b.axis(k, (*OWN[k], 0))[2]
@@ -78,21 +78,21 @@ class Truth:
         return self.foe('TR') is not None or self.foe('BR') is not None
 
     def foe(self, role):
-        """Vi tri robot doi thu (role 'TR' / 'BR') trong he doi minh, None neu khong thay."""
+        """Opponent robot position (role 'TR' / 'BR') in our own frame, None if not visible."""
         me = 'blue' if self.n.robot.endswith('blue') else 'red'
         p = self.b.p.get(f'robot_{role}_' + ('red' if me == 'blue' else 'blue'))
         return (self.n.m * p[0], p[1], p[2]) if p else None
 
     def loose(self, still=0.6):
-        """Khoi Sky le nam tren Transfer (roi khoi cap), khong phai cap dang cho o TS."""
+        """A stray Sky block on the Transfer (fallen from a pair), not a pair waiting at TS."""
         for k, p in list(self.b.p.items()):
             if 'sky' in k and -3.95 < self.n.m * p[0] < -3.05 and -1.75 < p[1] < -0.85 and 0.66 < p[2] < 0.74 and self._still(k, p) >= still:
                 if not any(j != k and 'sky' in j and math.hypot(q[0] - p[0], q[1] - p[1]) < 0.17 and q[2] > p[2] + 0.1 for j, q in list(self.b.p.items())):
-                    return self.n.m * p[0], p[1], p[2] + 0.1      # khong co khoi nao nam (hay dang duoc giu) phia tren
+                    return self.n.m * p[0], p[1], p[2] + 0.1      # no block lying (or being held) above it
         return None
 
     def ball(self, still=0.25):
-        """Bong Mustika (x, y, z) neu dang dung yen, None neu dang chuyen dong / khong thay."""
+        """Mustika ball (x, y, z) if it stands still, None if moving / not visible."""
         for k, p in list(self.b.p.items()):
             if k.startswith('mustika'):
                 return (self.n.m * p[0], p[1], p[2]) if self._still(k, p) >= still else None
@@ -106,7 +106,7 @@ class Truth:
         return False
 
     def mate(self):
-        """Vi tri robot dong doi (nhin thay, khong phai lien lac)."""
+        """Teammate robot position (seen, not communicated)."""
         me = self.n.robot
         p = self.b.p.get(me.replace('_TR_', '_BR_') if '_TR_' in me else me.replace('_BR_', '_TR_'))
         return (self.n.m * p[0], p[1], p[2]) if p else None

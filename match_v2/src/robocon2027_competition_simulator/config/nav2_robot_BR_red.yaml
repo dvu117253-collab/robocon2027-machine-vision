@@ -44,8 +44,8 @@ bt_navigator:
     global_frame: robot_BR_red/map
     robot_base_frame: robot_BR_red/base_footprint
     odom_topic: /robot_BR_red/diff_drive_controller/odom
-    bt_loop_duration: 20          # Tăng từ 10 lên 50 (ms)
-    default_server_timeout: 1000  # Tăng thời gian chờ server lên 1000ms (1 giây)
+    bt_loop_duration: 20          # Raised from 10 to 50 (ms)
+    default_server_timeout: 1000  # Server wait time raised to 1000 ms (1 second)
     wait_for_service_timeout: 5000
 collision_monitor:
   ros__parameters:

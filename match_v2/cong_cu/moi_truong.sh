@@ -1,4 +1,4 @@
-# Vao moi truong ROS 2 rieng cua thu muc nay: `moi_truong.sh lenh ...` (khong nap ~/.bashrc, khong lan voi ROS da cai tren may).
+# Enter this folder's own ROS 2 environment: `moi_truong.sh command ...` (does not load ~/.bashrc, does not mix with the ROS installed on the machine).
 D=$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd)
 giu=()
 for v in HOME USER LOGNAME SHELL TERM LANG LC_ALL DISPLAY WAYLAND_DISPLAY XAUTHORITY XDG_RUNTIME_DIR XDG_SESSION_TYPE XDG_CURRENT_DESKTOP \

@@ -1,4 +1,4 @@
-"""Trong tai: cham diem tu toa do that cua khoi, doc lap voi hai robot. Ghi dong thoi gian, vi pham, diem."""
+"""Referee: scores from the blocks' true positions, independent of the two robots. Writes a timeline, violations and the score."""
 import os
 import json
 import math
@@ -18,20 +18,20 @@ class Referee(Node):
         super().__init__('referee')
         self.B, self.teams, self.quiet = Blocks(self), teams, quiet
         self.t, self.start, self.log, self.done = 0.0, None, [], False
-        self.trans = {k: set() for k in teams}              # khoi da duoc tinh diem Transfer
-        self.tower, self.since, self.home = {}, {}, {}        # tower: (o, doi hoac None) -> khoi Earth hai tang, khoi Sky, mau ngua len
-        self.scored = {}                                      # viec da bao mot lan
+        self.trans = {k: set() for k in teams}              # block already scored on the Transfer
+        self.tower, self.since, self.home = {}, {}, {}        # tower: (cell, team or None) -> two layers of Earth blocks, Sky block, upper colour
+        self.scored = {}                                      # events already reported once
         self.viol = []
-        self.fell, self.lay = [], {}                          # khoi bi roi / do: (t, khoi, chuyen gi); lan nam yen gan nhat: (cho, tang)
+        self.fell, self.lay = [], {}                          # blocks dropped / toppled: (t, block, what); last resting place: (place, layer)
         self.mandate = {k: None for k in teams}
         self.mustika = {k: None for k in teams}
-        self.bearer = {}                        # bong nao dang do BR doi nao mang
+        self.bearer = {}                        # which ball is being carried by which team's BR
         self.own = {f'cube_sky_{q["idx"]:02d}': q['own'] for q in sky_blocks().values()}
-        self.own.update({f'cube_sky_{i}': (-1, 0) for i in range(21, 31)})      # khoi dung san cua bai do lat mau (cong_cu_thu/lat_mau.sh)
+        self.own.update({f'cube_sky_{i}': (-1, 0) for i in range(21, 31)})      # blocks set up in advance by the colour flipping test (cong_cu_thu/lat_mau.sh)
         self.clk = self.pc = False
         self.create_subscription(Clock, '/clock', self._clk, 5)
         self.pub = self.create_publisher(String, '/robocon/score', 5)
-        self.size = {}                                        # kich thuoc lon nhat cua tung robot (dai, rong, cao)
+        self.size = {}                                        # largest dimensions of each robot (length, width, height)
         self.last = 0.0
         self.board, self.tb = self.create_publisher(String, '/competition/scoreboard', 5) if board else None, -9.0
     def say(self, s):
@@ -43,7 +43,7 @@ class Referee(Node):
         self.tick(m.clock.sec + m.clock.nanosec * 1e-9)
 
     def joints(self, r, m):
-        """Luat 11.6, 11.7: do kich thuoc that cua robot tu goc khop."""
+        """Rules 11.6, 11.7: measures the robot's true dimensions from its joint angles."""
         q = measure(r, {n.split('/')[-1]: v for n, v in zip(m.name, m.position)})
         if q is None or self.start is None or self.done:
             return
@@ -55,7 +55,7 @@ class Referee(Node):
                 self.say(f'VI PHAM {r}: QUA {what} {1000 * v:.0f} mm (luat {1000 * lim:.0f})')
 
     def spare_clock(self, m):
-        """Gio du phong tu joint_states cua robot: thinh thoang cau noi /clock khong nhan duoc gio tu Gazebo (2 lan trong 8 tran thu)."""
+        """Backup clock from the robots' joint_states: sometimes the /clock bridge receives no time from Gazebo (2 out of 8 test matches)."""
         t = m.header.stamp.sec + m.header.stamp.nanosec * 1e-9
         if not self.clk and t > 2.5:
             if not self.pc:
@@ -78,7 +78,7 @@ class Referee(Node):
         if not P:
             return
         pos = {k: v for k, v in P.items() if k.startswith('cube_') or k.startswith('mustika')}
-        if os.environ.get('DANH_GIA') and self.t - getattr(self, 't_ghi', -9.0) >= 0.2:      # vi tri that, de danh gia camera sau tran
+        if os.environ.get('DANH_GIA') and self.t - getattr(self, 't_ghi', -9.0) >= 0.2:      # true positions, for evaluating the camera after the match
             self.t_ghi = self.t
             with open(os.environ['DANH_GIA'] + '/that.jsonl', 'a') as f:
                 f.write(json.dumps([round(self.t + self.start, 3), {k: [round(v, 4) for v in p[:3]] + ([round(v, 3) for v in self.B.axis(k, (*self.own[k], 0))] if k in self.own else []) for k, p in pos.items()}]) + '\n')
@@ -103,7 +103,7 @@ class Referee(Node):
             self.bumped(pos)
             self.shift(pos, st)
         for nm, (sx, sy, sz) in SPOTS.items():
-            if nm in ('L1S', 'L1N'):                       # o goc: moi doi mot o rieng
+            if nm in ('L1S', 'L1N'):                       # corner cells: one private cell per team
                 for tm in self.teams:
                     self.spot((nm, tm), sx if tm == 'red' else -sx, sy, sz, (tm,), pos, st)
             else:
@@ -112,14 +112,14 @@ class Referee(Node):
         self.drops(P, pos, st)
         self.robots(P)
         self.pub.publish(String(data=self.summary()))
-        if self.board and self.t - self.tb >= 0.2:            # cung dang tin voi competition_manager cua thay + lenh Mustika
+        if self.board and self.t - self.tb >= 0.2:            # same message format as the instructor's competition_manager + the Mustika mandate
             self.tb = self.t
             self.board.publish(String(data=json.dumps({'mandate': {k: v is not None for k, v in self.mandate.items()}, 'elapsed_sec': round(self.t, 1)})))
     def where(self, k, p):
-        """Khoi k dang o dau: (cho, tang, phang?). cho: kho / san Sky / Transfer / ten o xay / tren tay / san."""
+        """Where block k is: (place, layer, flat?). place: storage / Sky area / Transfer / tower cell name / in the hand / floor."""
         h = SB if 'sky' in k else EB
         flat = max(abs(self.B.axis(k, a)[2]) for a in ((1, 0, 0), (0, 1, 0), (0, 0, 1))) > 0.985
-        x, y, z = p[0], p[1], p[2] - h / 2                      # z: day khoi (khi nam phang)
+        x, y, z = p[0], p[1], p[2] - h / 2                      # z: block bottom (when lying flat)
         lv = lambda z0: int(round((z - z0) / 0.35))
         if 'sky' not in k and 4.35 < y < 5.5 and abs(x) > 3.3 and z < 0.5:
             return 'kho', lv(0), flat
@@ -136,7 +136,7 @@ class Referee(Node):
         return 'tay', 0, flat
 
     def drops(self, P, pos, st):
-        """Khoi nam yen o cho khong hop le, nga nghieng, hoac tut tang -> ghi 'ROI HOP' kem robot gan nhat."""
+        """A block at rest in an invalid place, tilted, or down a layer -> logs 'ROI HOP' (dropped block) with the nearest robot."""
         for k, p in pos.items():
             if not k.startswith('cube_') or not st[k]:
                 continue
@@ -160,7 +160,7 @@ class Referee(Node):
                 self.say('ROI HOP %s: %s (%.2f %.2f %.2f) | gan %s %.2f m, truoc do %s' % (k[5:], s, *p[:3], n[6:], d, o))
 
     def left(self):
-        """Khoi con lai luc nay nam o dau (moi doi) -> de biet hop nao thua."""
+        """Where the remaining blocks are now (per team) -> shows which blocks were wasted."""
         out = []
         W = {k: self.where(k, p) for k, p in self.B.p.items() if k.startswith('cube_')}
         for tm in self.teams:
@@ -178,7 +178,7 @@ class Referee(Node):
         return ' | '.join(out + ['Sky: ' + ', '.join(f'{v} {g}' for g, v in sorted(c.items()))])
 
     def shift(self, pos, st):
-        """Do: moi lan mot khoi tren thap doi cho roi nam yen -> no lech bao nhieu so voi khoi duoi / tam o (mm, do)."""
+        """Measurement: each time a tower block changes place and comes to rest -> its offset from the block below / the cell centre (mm, degrees)."""
         for nm, (sx, sy, sz) in SPOTS.items():
             for m in ((1, -1) if nm in ('L1S', 'L1N') else (1,)):
                 T = sorted(((p[2], k, p) for k, p in pos.items() if abs(p[0] - m * sx) < 0.3 and abs(p[1] - sy) < 0.3 and p[2] > sz + 0.05), key=lambda q: q[0])[:3]
@@ -196,9 +196,9 @@ class Referee(Node):
                     self.say('THAP %s: duoi %+d %+d %+d do | giua %+d %+d %+d do | Sky %+d %+d %+d do' % (nm if m > 0 else nm + "'", *v))
 
     def bumped(self, pos):
-        """Do: khoi Sky con nam o kho ma bi xe quet lech (>12 mm hoac >5 do)."""
+        """Measurement: Sky blocks still in storage that were moved by a robot (>12 mm or >5 degrees)."""
         for k, p in pos.items():
-            if 'sky' not in k and p[1] > 4.95 and p[2] < 0.6 and abs(p[0]) > 3.3:      # cot hang sau trong kho bi quet (khong phai luc TR dang ngam lay no)
+            if 'sky' not in k and p[1] > 4.95 and p[2] < 0.6 and abs(p[0]) > 3.3:      # back-row column in the storage was swept (not while TR is aiming at it)
                 o = self.home.setdefault(k, p[:3])
                 r = min(((abs(q[0] - p[0]), n, q) for n, q in self.B.p.items() if n.startswith('robot_TR') and '/' not in n and math.dist(q[:2], p[:2]) < 1.2), default=(9, '', (0, 0)))
                 if math.dist(o, p[:3]) > 0.02 and r[0] > 0.05:
@@ -213,8 +213,8 @@ class Referee(Node):
                     self.say('QUET %s: (%+.0f %+.0f) mm %.0f do | %s cach %.2f' % (k[5:], 1000 * (p[0] - o[0]), 1000 * (p[1] - o[1]), dg, r[1], r[0]))
 
     def spot(self, key, X, Y, Z, who, pos, st):
-        """Mot o xay, theo luat 8.2-8.4: khoi Earth cua doi nao thi doi do giu diem; khoi Sky tinh cho mau dang ngua len, ke ca tren cot doi thu.
-        Dang nhac Sky len de lat ma chua xong thi diem van cua mau ngua len lan cuoi (FAQ 3r)."""
+        """One tower cell, rules 8.2-8.4: the team owning the Earth blocks keeps their points; the Sky block counts for the colour facing up, even on an opponent's column.
+        While a Sky is lifted for flipping but not finished, the points still belong to the last upper colour (FAQ 3r)."""
         nm = key[0]
         e1 = e2 = sk = up = None
         for k, p in pos.items():
@@ -244,7 +244,7 @@ class Referee(Node):
                 self.say(f'{tm}: {self.name(key, tm)} tang {i + 1}')
         if new[0] and new[1] or not any(o['e']):
             o['lost'] = None
-        elif o['e'][0] and not new[0] or o['e'][1] and not new[1]:    # rung nhe: chi tinh la sap neu keo dai > 0.8 s
+        elif o['e'][0] and not new[0] or o['e'][1] and not new[1]:    # light shaking: counts as a collapse only if it lasts > 0.8 s
             if o['lost'] is None:
                 o['lost'] = self.t
             elif self.t - o['lost'] > 0.8:
@@ -260,11 +260,11 @@ class Referee(Node):
             elif up is None and (nm, sk, 'mau') not in self.scored:
                 self.scored[(nm, sk, 'mau')] = 0
                 self.say(f'{sk[5:]} o {self.name(key, "red")} khong mat mau nao ngua len')
-        elif o['sky'] and self.lay.get(o['sky'], ('',))[0] == 'san':           # roi khoi thap
+        elif o['sky'] and self.lay.get(o['sky'], ('',))[0] == 'san':           # fell off the tower
             o.update(sky=None, col=None)
 
     def name(self, key, tm):
-        """Ten o nhin tu phia doi tm (doi xanh dung phep guong)."""
+        """Cell name as seen by team tm (the blue team is mirrored)."""
         n = key[0]
         return n if tm != 'blue' or not n.startswith('L2') else n[:-1] if n.endswith('2') else n + '2'
 
@@ -273,7 +273,7 @@ class Referee(Node):
     def towers(self, tm):
         return [self.name(k, tm) for k, o in self.tower.items() if o['col'] == tm]
     def check_mandate(self, pos, st):
-        for k, p in pos.items():                # ai dat bong vao tru: BR o gan bong nhat luc bong con chua vao tru
+        for k, p in pos.items():                # who put the ball on the pole: the BR nearest to the ball while it was not yet on the pole
             if k.startswith('mustika') and p[2] > 0.8 and math.hypot(p[0], p[1]) > 0.15:
                 d = sorted((math.dist(p[:2], q[:2]), r) for r, q in self.B.p.items() if r.startswith('robot_BR_') and '/' not in r)
                 if d and d[0][0] < 1.1:
@@ -283,14 +283,14 @@ class Referee(Node):
             if self.mandate[tm] is None and len(T) >= 2 and any(n.startswith('L2') or n.startswith('C_') for n in T):
                 self.mandate[tm] = self.t
                 self.say(f'{tm}: MANDATE Mustika')
-            if os.environ.get('FORCE') and self.mandate[tm] is None:       # chi khi do rieng khau bong
+            if os.environ.get('FORCE') and self.mandate[tm] is None:       # only when testing the ball handling alone
                 self.mandate[tm] = self.t
             for k, p in pos.items():
-                low = p[2] < 0.2 or st.get(k) and abs(p[2] - 0.705) < 0.015 and math.hypot(p[0], p[1] - 4.25) > 0.3       # cham san, hoac nam lan tren Transfer / L1
+                low = p[2] < 0.2 or st.get(k) and abs(p[2] - 0.705) < 0.015 and math.hypot(p[0], p[1] - 4.25) > 0.3       # touches the floor, or rolls on the Transfer / L1
                 if k.startswith('mustika') and low and (k, 'roi') not in self.scored:
                     self.scored[(k, 'roi')] = 0
                     self.viol.append((self.t, k, 'ROI BONG')); self.say('VI PHAM %s: ROI BONG tai (%.2f,%.2f)' % (k, *p[:2]))
-                if k.startswith('mustika') and st[k] and not any(self.mustika.values()) and self.mandate[tm] is not None and self.bearer.get(k) == tm:       # chi qua dau tien, cho doi da dat no
+                if k.startswith('mustika') and st[k] and not any(self.mustika.values()) and self.mandate[tm] is not None and self.bearer.get(k) == tm:       # only the first ball, for the team that placed it
                     if math.hypot(p[0], p[1]) < 0.09 and p[2] > 1.3:
                         self.mustika[tm] = self.t
                         self.say(f'{tm}: MUSTIKA trong tru trung tam')
@@ -328,7 +328,7 @@ class Referee(Node):
 
 
 def main():
-    """Trong tai doc lap chay canh competition_manager cua thay: bat dau dem khi tran bat dau, in diem khi het gio."""
+    """Independent referee running next to the instructor's competition_manager: starts counting when the match starts, prints the score at time-out."""
     rclpy.init()
     ref = Referee(board=False)
     clk = [0.0]
@@ -347,7 +347,7 @@ def main():
     for r in ('robot_TR_red', 'robot_BR_red', 'robot_TR_blue', 'robot_BR_blue'):
         ref.create_subscription(JointState, f'/{r}/joint_states', lambda m, r=r: ref.joints(r, m), 5)
     ref.create_subscription(String, '/competition/scoreboard', board, 5)
-    if os.environ.get('DIEM'):                  # ghi diem tung giay (gio mo phong, giay cua tran, do, xanh) de lam phu de video
+    if os.environ.get('DIEM'):                  # record the score every second (simulation time, match second, red, blue) for the video overlay
         f = open(os.environ['DIEM'], 'w', buffering=1)
         ref.create_timer(0.5, lambda: ref.start is not None and f.write('%.2f %.2f %d %d\n' % (clk[0], clk[0] - ref.start, *[ref.score(q) for q in ('red', 'blue')])))
     try:

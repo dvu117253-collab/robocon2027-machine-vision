@@ -1,6 +1,6 @@
-"""Nut dieu khien 1 robot: ros2 run robocon2027_robots robot_node --ros-args -p robot:=robot_TR_red
-Tu dung khi het gio: bang diem /competition/scoreboard chuyen running -> false (het 180 s hoac /competition/stop); khong co bang diem thi tu dem MATCH giay (mac dinh 180).
-Tham so: robot, start ('now' | 'topic' cho lenh /competition/start | so giay sim), plan, order. PERCEPT: 'sensor' (mac dinh: IMU + lidar + camera qua perceive_node) | 'gazebo' (toa do that, chi de so sanh)."""
+"""Control node of one robot: ros2 run robocon2027_robots robot_node --ros-args -p robot:=robot_TR_red
+Stops by itself at time-out: the scoreboard /competition/scoreboard changes running -> false (180 s elapsed or /competition/stop); without a scoreboard it counts MATCH seconds itself (default 180).
+Parameters: robot, start ('now' | 'topic' waits for /competition/start | a number of sim seconds), plan, order. PERCEPT: 'sensor' (default: IMU + lidar + camera through perceive_node) | 'gazebo' (true positions, for comparison only)."""
 import os
 import signal
 import subprocess
@@ -30,7 +30,7 @@ def build(name, plan='', order=''):
     if '_BR_' in name and order:
         kw['order'] = order.split(',')
     r = (TR if '_TR_' in name else BR)(name, team, None, **kw)
-    for k in filter(None, os.environ.get('DONE', '').split(',')):      # thu nghiem: cot Earth da co san o cac o nay
+    for k in filter(None, os.environ.get('DONE', '').split(',')):      # test: Earth columns already standing in these cells
         if '_BR_' in name:
             r.stage[k] = 1
     r.listen()
@@ -48,7 +48,7 @@ def main():
     e = os.environ
     r = build(name, e.get('PLAN', ''), e.get('ORDER', ''))
     st = e.get('START', '0')
-    t0 = float(st) if st.replace('.', '', 1).isdigit() else None        # so: giay sim (thu nghiem); 'now': ngay khi co odom; 'topic': cho lenh bat dau tran
+    t0 = float(st) if st.replace('.', '', 1).isdigit() else None        # number: sim seconds (test); 'now': as soon as odometry arrives; 'topic': wait for the match start command
     r.tstart = t0 or 0.0
 
     def ready():
@@ -62,7 +62,7 @@ def main():
     def over():
         if not m['go']:
             return False
-        s = r.score if r.t - getattr(r, 't_score', -9.0) < 3.0 else None         # bang diem con song thi theo no, mat thi tu dem gio
+        s = r.score if r.t - getattr(r, 't_score', -9.0) < 3.0 else None         # follow the scoreboard while it is alive, otherwise count the time ourselves
         if s and s.get('running'):
             m['run'] = True
             return False
@@ -97,8 +97,8 @@ def main():
             from .debug import foes
             r.tasks.append(foes(r))
     r.always = r.tasks[1:]
-    # Cau noi Gazebo-ROS doi khi mat goi luc hai ben do tim nhau (nhieu tien trinh khoi dong cung luc) va 'diec' han mot topic.
-    # Qua 2.5 s that (co cam bien: 8 s, vi Gazebo dung hinh lan dau cham) ma thieu du lieu, hoac tay nang khong nghe lenh -> tu mo them cau noi du phong; van thieu thi mo lai.
+    # The Gazebo-ROS bridge sometimes loses packets while the two sides discover each other (many processes starting at once) and stays 'deaf' on one topic.
+    # After 2.5 s of real time (with sensors: 8 s, because Gazebo's first render is slow) without data, or if the lift does not react to commands -> open a backup bridge; if data is still missing, open it again.
     link = {'p': None, 't': time.monotonic()}
 
     def missing():
@@ -127,7 +127,7 @@ def main():
         rclpy.spin(r)
     except (KeyboardInterrupt, ExternalShutdownException):
         pass
-    except Exception:                       # bi dung giua chung luc dang cho du lieu
+    except Exception:                       # stopped halfway while waiting for data
         if rclpy.ok():
             raise
     finally:

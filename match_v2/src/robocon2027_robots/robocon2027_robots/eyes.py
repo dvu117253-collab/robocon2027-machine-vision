@@ -1,4 +1,4 @@
-"""Eyes: tra loi cau hoi 'cho nay co gi' cua chien thuat bang ket qua cua perceive_node (lidar + camera). Cung giao dien voi percept.Truth."""
+"""Eyes: answers the strategy's question 'what is here' with the results of perceive_node (lidar + camera). Same interface as percept.Truth."""
 import json
 import math
 from std_msgs.msg import String
@@ -10,11 +10,11 @@ class Eyes:
         self.two = False
         self.jk = []
         self.hb, self.emp = None, 0
-        self.b, self.nb = None, 0       # bong Mustika; so lan lidar nhin ro tru bong ma khong thay bong
-        self.sus, self.nr = {}, {}      # thap ma BR doi thu vua dung canh (co the da lat Sky): luc cuoi; luc no bat dau dung canh
-        self.fh, self.fa = [], None     # vet cua BR doi thu: [(t, x, y)] 0.4 s gan nhat; (x, y, t) cho no bat dau dung yen
-        self.gone = {}                  # o minh vua lay khoi di: luc lay
-        self.own = {}                   # thap ma chinh minh dat Sky (biet chac mau minh dang ngua)
+        self.b, self.nb = None, 0       # Mustika ball; number of times the lidar clearly saw the ball pole without the ball
+        self.sus, self.nr = {}, {}      # towers the opponent BR just stood next to (it may have flipped the Sky): last time; time it started standing there
+        self.fh, self.fa = [], None     # opponent BR track: [(t, x, y)] of the last 0.4 s; (x, y, t) where it started standing still
+        self.gone = {}                  # cells we just took a block from: time of pick-up
+        self.own = {}                   # towers where we placed the Sky ourselves (we know our colour is up)
         node.create_subscription(String, f'/{node.robot}/percept', self.cb, 5)
 
     def cb(self, m):
@@ -33,9 +33,9 @@ class Eyes:
                 if k[0] in 'LC':
                     if math.hypot(q[0] - c[1], q[1] - c[2]) > 0.95:
                         self.nr.pop(k, None)
-                    elif q[3] - self.nr.setdefault(k, q[3]) > 2.5:      # lat mot khoi mat 4-5 s
+                    elif q[3] - self.nr.setdefault(k, q[3]) > 2.5:      # flipping a block takes 4-5 s
                         self.sus[k] = q[3]
-        for k, t in list(self.gone.items()):                # vua nhac khoi di, lidar con bi che: coi la trong cho toi khi nhin lai ro
+        for k, t in list(self.gone.items()):                # block just lifted, lidar still occluded: treat as empty until clearly seen again
             if self.c[k][7] > t + 0.5:
                 del self.gone[k]
             else:
@@ -45,20 +45,20 @@ class Eyes:
     def ready(self):
         return self.t > 0
 
-    # ---- dat khoi: nho tam cho toi khi nhin thay lai ----
+    # ---- placing blocks: remember the centre until it is seen again ----
     def cell(self, x, y, r=0.3):
-        """Ten o gan (x, y) (he doi minh) nhat."""
+        """Name of the cell nearest to (x, y) (own team frame)."""
         L = [(math.hypot(self.n.m * q[1] - x, q[2] - y), k) for k, q in self.c.items()]
         q = min(L, default=None)
         return q[1] if q and q[0] < r else None
 
     def fresh(self, x, y, t):
-        """Lidar da nhin ro o nay ke tu luc t."""
+        """The lidar has clearly seen this cell since time t."""
         k = self.cell(x, y)
         return k is None or self.c[k][7] > t
 
     def skew(self, x, y):
-        """Khoi Sky o kho dang xoay lech bao nhieu (rad, -45..45 do, he doi minh) so voi truc san."""
+        """How far the Sky block in the storage is rotated (rad, -45..45 degrees, own frame) from the field axes."""
         for k, q in self._full(x, y, 0.10):
             if k[0] == 'K':
                 a = self.n.m * q[3]
@@ -66,11 +66,11 @@ class Eyes:
         return 0.0
 
     def held(self, t):
-        """Khoi dang kep lech bao nhieu (m, + la ra xa) so voi tam dia, do bang lidar ke tu luc t; None neu chua do duoc."""
-        return self.hand[0] - self.n.trim if self.hand and self.hand[1] >= 8 and self.t >= t else None       # lidar do tu tam TAY; n.trim: do lech luc kep, bo dieu khien da tinh roi
+        """How far (m, + = outward) the held block is from the disc centre, measured by lidar since time t; None if not measured yet."""
+        return self.hand[0] - self.n.trim if self.hand and self.hand[1] >= 8 and self.t >= t else None       # the lidar measures from the HAND centre; n.trim: the offset at gripping, already handled by the controller
 
     def lean(self):
-        """Cot dang kep nghieng ra truoc bao nhieu (rad)."""
+        """How far the held column leans forward (rad)."""
         return self.hand[2] if self.hand and len(self.hand) > 2 and self.hand[1] >= 25 else 0.0
 
     def tell(self, x, y):
@@ -96,7 +96,7 @@ class Eyes:
             d, q = min(L, key=lambda a: a[0])
             if d < r:
                 return self.n.m * q[1], q[2], z
-        if self.hand:                                       # khoi dang kep trong tay
+        if self.hand:                                       # block being held in the hand
             a = 0.10 + self.n.j('slide_joint') - self.n.trim + self.hand[0]
             p = (self.n.x + a * math.cos(self.n.yaw), self.n.y + a * math.sin(self.n.yaw), z)
             if math.hypot(p[0] - x, p[1] - y) < r:
@@ -114,7 +114,7 @@ class Eyes:
         return max([(q[4] if q[0] else q[5]) for k, q in self.c.items() if k[0] in 'TLC' and abs(self.n.m * q[1] - x) < r and abs(q[2] - y) < r], default=0.0)
 
     def sky(self, x, y, t):
-        """Tam that cua khoi Sky tren dinh thap o (x, y), do bang lidar ke tu luc t; None neu chua do duoc."""
+        """True centre of the Sky block on top of the tower at (x, y), measured by lidar since time t; None if not measured yet."""
         q = self.c.get(self.cell(x, y))
         return (self.n.m * q[11][0], q[11][1]) if q and len(q) > 11 and q[11] and q[11][4] >= t else None
 
@@ -128,7 +128,7 @@ class Eyes:
         return None
 
     def color_seen(self, x, y, r=0.2):
-        """(mau, luc camera doc duoc) cua thap nay; minh da tung dat Sky o day chua."""
+        """(colour, time the camera read it) of this tower; whether we ever placed a Sky here."""
         for k, q in self._full(x, y, r):
             if k[0] in 'LC' and q[8]:
                 return int(q[8] * self.n.m), q[9], k in self.own
@@ -141,20 +141,20 @@ class Eyes:
             self.c[k][0], self.c[k][5] = 0, 0.0
 
     def placed(self, x, y):
-        """Minh vua dat Sky (mau minh ngua len) o thap nay."""
+        """We just placed a Sky (our colour up) on this tower."""
         k = self.cell(x, y)
         if k:
             self.own[k] = self.n.t + 0.5
 
     def red(self, x, y):
-        """Huong nua mau DOI MINH cua khoi Sky trong kho (camera doc), None neu chua doc duoc."""
+        """Direction of OUR colour half of the Sky block in the storage (read by the camera), None if not read yet."""
         for k, q in self._full(x, y, 0.10):
             if k[0] == 'K' and q[10]:
-                return q[10][0], q[10][1] * self.n.m         # xanh: guong x va doi mau
+                return q[10][0], q[10][1] * self.n.m         # blue: mirror x and swap the colours
         return None
 
     def duel(self):
-        """Tran co hai doi (da thay doi thu o vung xuat phat ben kia)."""
+        """The match has two teams (the opponent was seen in the start area on the other side)."""
         return self.two or bool(self.rb.get('foeTR') or self.rb.get('foeBR'))
 
     def foe(self, role):
@@ -162,12 +162,12 @@ class Eyes:
         return (self.n.m * q[0], q[1], q[2]) if q else None
 
     def junk(self):
-        """Vat nam yen tren L1/L2 khong thuoc o nao: khoi roi, thap do."""
+        """Object lying still on L1/L2 that belongs to no cell: dropped block, fallen tower."""
         q = self.rb.get('foeBR')
         return [(self.n.m * a, b) for a, b in self.jk if not q or math.hypot(a - q[0], b - q[1]) > 0.4]
 
     def foe_idle(self):
-        """BR doi thu da dung yen mot cho bao lau (s), chi tinh luc nhin thay."""
+        """How long (s) the opponent BR has stood in one place, counting only while visible."""
         q = self.rb.get('foeBR')
         return q[3] - self.fa[2] if q and self.fa else 0.0
 
@@ -192,17 +192,17 @@ class Eyes:
         return None
 
     def ball(self, still=0.25):
-        """Bong Mustika (x, y, z) neu dang nhin thay (va da dung yen lau hon still)."""
+        """Mustika ball (x, y, z) if visible (and still for longer than still)."""
         q = self.b
         if not q or self.n.t - q[4] > 0.45 or still > 0.05 and self.n.t - q[5] < still:
             return None
         return self.n.m * q[0], q[1], q[2]
 
     def in_hand(self, since):
-        """BR: bong dang kep lech tam tay bao nhieu (truoc, trai, len) theo lan quet sau luc since, hoac None."""
+        """BR: offset of the held ball from the hand centre (forward, left, up) from a scan after since, or None."""
         h = self.hb
         return (h[0], self.n.m * h[1], h[2]) if h and h[3] > since else None
 
     def no_ball(self):
-        """Lidar nhin ro tru bong nhieu lan ma khong thay bong: doi kia da lay mat."""
+        """The lidar clearly saw the ball pole several times without the ball: the other team has taken it."""
         return self.nb >= 5

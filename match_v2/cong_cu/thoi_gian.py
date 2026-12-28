@@ -1,4 +1,4 @@
-"""thoi_gian.py THU_MUC_LOG doi : gio xong tung phan viec cua mot tran (doc blue.log/red.log va trongtai.log do chay_thu.sh ghi)."""
+"""thoi_gian.py LOG_FOLDER team : completion time of each part of a match (reads blue.log/red.log and trongtai.log written by chay_thu.sh)."""
 import re, sys
 d, c = sys.argv[1:3]
 rd = lambda f: [(float(m[1]), m[2].strip()) for l in open(f'{d}/{f}', errors='ignore') if (m := re.search(r'\[ *(\d+\.\d+)\] (.*)', l))]

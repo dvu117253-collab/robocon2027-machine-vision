@@ -1,4 +1,4 @@
-"""Thay cho blue_team.launch.py cua thay: ros2 launch robocon2027_robots blue_team.launch.py gz_ip:=<IP may nay>"""
+"""Replaces the instructor's blue_team.launch.py: ros2 launch robocon2027_robots blue_team.launch.py gz_ip:=<IP of this machine>"""
 import os
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription

@@ -1,6 +1,6 @@
-"""Nut nhan biet cua 1 robot: lidar 3D + camera -> vi tri khoi / thap / robot khac va vi tri cua chinh minh (khop voi ban do san).
-Nghe: /NS/scan/points, /NS/camera/image, /NS/joint_states, /NS/pose_est (tich phan IMU, do robot_node phat 100 Hz)
-Phat: /NS/percept (std_msgs/String, JSON). Khong dung toa do that cua Gazebo."""
+"""Perception node of one robot: 3D lidar + camera -> positions of blocks / towers / other robots and its own position (fitted to the field map).
+Subscribes: /NS/scan/points, /NS/camera/image, /NS/joint_states, /NS/pose_est (IMU integration, published by robot_node at 100 Hz)
+Publishes: /NS/percept (std_msgs/String, JSON). Does not use true positions from Gazebo."""
 import json
 import os
 import sys
@@ -22,7 +22,7 @@ def stamp(m):
 
 
 class PoseBuf:
-    """Lich su vi tri do robot_node uoc luong; giao dien nhu locate.Ins de Vision dung."""
+    """History of the positions estimated by robot_node; same interface as locate.Ins for use by Vision."""
     def __init__(self):
         self.h = deque(maxlen=60)
 
@@ -37,7 +37,7 @@ class PoseBuf:
             if abs(q[0] - ts) < 1e-4:
                 d = np.asarray(x[:3]) - q[1]
                 dy = (x[3] - q[3] + np.pi) % (2 * np.pi) - np.pi
-                k = 0.0 if np.abs(d).max() > 0.015 or abs(dy) > 0.015 else 0.4       # lech lon: de robot_node phan xu
+                k = 0.0 if np.abs(d).max() > 0.015 or abs(dy) > 0.015 else 0.4       # large error: let robot_node decide
                 self.h[i] = (q[0], q[1] + k * d, None, q[3] + k * dy, q[4])
 
 
@@ -47,7 +47,7 @@ class Perceive(Node):
         self.V = Vision(robot)
         self.V.ins = self.B = PoseBuf()
         self.wait, self.last = {}, {}
-        self.ghi = os.environ.get('DANH_GIA')               # thu muc ghi ket qua doc anh de danh gia (khong dung khi thi dau)
+        self.ghi = os.environ.get('DANH_GIA')               # folder for saving image readings for evaluation (not used in a competition)
         self.V.keep, self.n_anh, self.n_quet, self.robot = bool(self.ghi), 0, 0, robot
         q1, qn = QoSProfile(depth=1, reliability=ReliabilityPolicy.BEST_EFFORT), QoSProfile(depth=60)
         self.pub = self.create_publisher(String, f'/{robot}/percept', 5)
@@ -81,10 +81,10 @@ class Perceive(Node):
             if m is None:
                 continue
             t = stamp(m)
-            if t <= self.last.get(k, -1.0):                 # ban trung (hai cau noi cung chay)
+            if t <= self.last.get(k, -1.0):                 # duplicate (two bridges running)
                 del self.wait[k]
                 continue
-            if self.B.h[-1][0] < t - 1e-4:                  # vi tri luc do chua toi
+            if self.B.h[-1][0] < t - 1e-4:                  # position at that time not received yet
                 continue
             del self.wait[k]
             self.last[k] = t
@@ -95,7 +95,7 @@ class Perceive(Node):
             else:
                 I = np.frombuffer(m.data, np.uint8).reshape(m.height, m.step)[:, :m.width * 3].reshape(m.height, m.width, 3)
                 self.n_anh += 1
-                D = I.copy() if self.show.get_subscription_count() or self.ghi and self.n_anh % 10 == 0 else None        # anh da ve ket qua nhan dang, chi lam khi co nguoi xem
+                D = I.copy() if self.show.get_subscription_count() or self.ghi and self.n_anh % 10 == 0 else None        # image with the recognition results drawn on it, only made when someone is watching
                 self.V.image(t, I, D)
                 if self.ghi:
                     self.save(t, D)
@@ -117,7 +117,7 @@ class Perceive(Node):
         if self.V.dir is None:
             self.V.rays(m.height, m.width)
         self.n_quet += 1
-        if self.ghi and self.n_quet % 12 == 0:              # moi giay ghi mot lan quet de xem lai ngoai tuyen
+        if self.ghi and self.n_quet % 12 == 0:              # save one scan per second for offline review
             q = self.V.ins.at(t)
             np.savez_compressed(f'{self.ghi}/{self.robot}_{t:07.2f}.npz', r=r.astype(np.float32), t=t, p=q[1], yaw=q[3], R=q[4], j=json.dumps(self.V.j),
                                 o=json.dumps({c.name: [int(c.full), c.x, c.y, c.yaw, c.top, t - c.t_still, t - c.t_seen, int(getattr(c, 'busy', False)), c.jump] for c in self.V.cells}))

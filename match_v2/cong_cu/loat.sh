@@ -1,6 +1,6 @@
 #!/bin/bash
-# Chay nhieu tran lan luot (moi luc mot tran) va ghi bang tong ket:  bash cong_cu/loat.sh TEN "red" "red" "blue" "red blue"
-# HONG_MAX=3: dung som khi da co 3 tran khong dat (mot doi: du 1230 diem, khong vi pham; hai doi: khong vi pham). TOC_DO=0.6: mo phong cham hon gio thuc
+# Runs several matches one after another (one at a time) and writes a summary table:  bash cong_cu/loat.sh NAME "red" "red" "blue" "red blue"
+# HONG_MAX=3: stop early once 3 matches have failed (one team: 1230 points and no violation; two teams: no violation). TOC_DO=0.6: simulate slower than real time
 cd "$(dirname "$(readlink -f "$0")")/.." || exit 1
 L=$PWD/ket_qua/$1; shift; mkdir -p "$L"; n=0; hong=0
 for d in "$@"; do

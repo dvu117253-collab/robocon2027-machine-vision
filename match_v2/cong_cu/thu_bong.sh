@@ -1,5 +1,5 @@
 #!/bin/bash
-# Thu rieng khau trao bong Mustika nhieu lan:  bash cong_cu/thu_bong.sh TEN red blue red ...
+# Tests only the Mustika ball handover, many times:  bash cong_cu/thu_bong.sh NAME red blue red ...
 cd "$(dirname "$(readlink -f "$0")")/.." || exit 1
 L=$PWD/ket_qua/$1; shift; mkdir -p "$L"; n=0
 for d in "$@"; do

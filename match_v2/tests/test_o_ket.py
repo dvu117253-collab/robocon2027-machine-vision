@@ -1,4 +1,4 @@
-"""Lan quet that cua tran loat7/04: o TE ghi lech 14 cm, ca hai mat cot nam ngoai cua so tim diem. O phai tu sua, neu khong BR dung cho het tran."""
+"""Real scan from match loat7/04: cell TE recorded 14 cm off, both column faces outside the point search window. The cell must correct itself, otherwise BR waits for the whole match."""
 import json
 import os
 import sys
@@ -20,11 +20,11 @@ def test_o_te_tu_sua():
         v.ins.add(t + 0.08 * k, d['p'], float(d['yaw']), d['R'])
         assert v.scan(t + 0.08 * k, d['r'].astype(float))
     assert abs(c.x - 3.378) < 0.01 and abs(c.y + 1.017) < 0.01      # vi tri that (Gazebo): 3.378, -1.017
-    assert not c.busy and v.t - c.t_still > 0.30                    # BR coi la 'da yen', vao lay duoc
+    assert not c.busy and v.t - c.t_still > 0.30                    # BR considers it 'settled' and can take it
 
 
 def test_cot_kho_lech_tu_sua():
-    """Tran loat9/10: o E00 ghi lech 66 mm, TR vuon qua tay xo do cot. Toi gan (2.25 m) thi phai tu keo ve cho that."""
+    """Match loat9/10: cell E00 recorded 66 mm off, TR's arm nudged the column over when extending. When close (2.25 m) it must pull itself back to the real place."""
     d = np.load(os.path.join(os.path.dirname(__file__), 'du_lieu/o_E00_lech.npz'))
     t = float(d['t'])
     v = V.Vision('robot_TR_blue')
@@ -40,11 +40,11 @@ def test_cot_kho_lech_tu_sua():
     for k in range(5):
         v.ins.add(t + 0.08 * k, d['p'], float(d['yaw']), d['R'])
         assert v.scan(t + 0.08 * k, d['r'].astype(float))
-    assert abs(c.x - 5.315) < 0.012 and abs(c.y - 4.675) < 0.012     # vi tri that trong Gazebo
+    assert abs(c.x - 5.315) < 0.012 and abs(c.y - 4.675) < 0.012     # true position in Gazebo
 
 
 def test_khoi_sky_truot_trong_tay():
-    """Tran video_hai_doi2: khoi Sky truot 78 mm (vi tri that trong Gazebo) trong ma kep TR. Phai do duoc de bu, khong thi chong lech, khoi tren roi, TR can len va lat."""
+    """Match video_hai_doi2: a Sky block slipped 78 mm (true position in Gazebo) in TR's gripper. It must be measured and compensated, otherwise the stack is misaligned, the upper block falls and TR runs over it and tips."""
     d = np.load(os.path.join(os.path.dirname(__file__), 'du_lieu/sky_truot_trong_tay.npz'))
     t = float(d['t'])
     v = V.Vision('robot_TR_blue')

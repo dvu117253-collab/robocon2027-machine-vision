@@ -1,4 +1,4 @@
-"""Kiem thu khong can Gazebo: xu ly anh cua camera va gioi han kich thuoc theo luat."""
+"""Tests without Gazebo: camera image processing and the size limits of the rules."""
 import math, os, sys
 import cv2, numpy as np, pytest
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'src', 'robocon2027_robots'))
@@ -67,7 +67,7 @@ def test_earth_column_team(col, want):
 @pytest.mark.parametrize('p', [(1.5, 0.2, 0.5), (2.5, -0.4, 0.56), (1.2, 0.6, 0.4)])
 def test_ball_position_from_one_colour_image(p):
     v = look()
-    yy, xx = np.mgrid[0:480, 0:640]                     # ve qua cau dung hinh hoc: tia nao cat qua cau thi vang
+    yy, xx = np.mgrid[0:480, 0:640]                     # draw the sphere geometrically: rays that hit the sphere are yellow
     d = np.stack([np.ones_like(xx, float), (320 - xx) / camera.F, (240 - yy) / camera.F], 2)
     d /= np.linalg.norm(d, axis=2, keepdims=True)
     o = (np.array(p) - v.O) @ v.R

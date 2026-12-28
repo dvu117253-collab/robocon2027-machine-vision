@@ -1,6 +1,6 @@
-"""Nhan biet tu lidar 3D + camera: khoi / cot / thap o cac o tren san, khoi dang kep trong tay, robot khac, mau khoi Sky.
-Thuan numpy + OpenCV, khong phu thuoc ROS: dung chung cho nut perceive_node va phan tich ngoai tuyen (tools/eval_sensors.py).
-Quy tac: mot o chi duoc coi la TRONG khi tia lidar xuyen qua cho do; bi che khuat thi giu tri nho cu."""
+"""Perception from 3D lidar + camera: blocks / columns / towers in the field cells, the block in the hand, other robots, Sky block colours.
+Pure numpy + OpenCV, no ROS dependency: shared by perceive_node and offline analysis (tools/eval_sensors.py).
+Principle: a cell counts as EMPTY only when lidar rays pass through it; if occluded, the old memory is kept."""
 import math
 import cv2
 import numpy as np
@@ -14,38 +14,38 @@ START = {'robot_TR_red': (-5.15, -5.15, 0.0, 0.0), 'robot_BR_red': (-4.35, -5.15
          'robot_TR_blue': (5.15, -5.15, 0.0, math.pi), 'robot_BR_blue': (4.35, -5.15, 0.0, math.pi)}
 
 
-P0 = np.diag([0.012 ** 2, 0.012 ** 2, 0.03 ** 2])          # khoi xep san: tin ban ve co 1 cm
-SYS = np.diag([0.0015 ** 2, 0.0015 ** 2, 0.004 ** 2])       # sai so he thong moi lan quet (khong giam khi nhieu diem)
+P0 = np.diag([0.012 ** 2, 0.012 ** 2, 0.03 ** 2])          # blocks set up in advance: trust the drawing to 1 cm
+SYS = np.diag([0.0015 ** 2, 0.0015 ** 2, 0.004 ** 2])       # systematic error per scan (does not shrink with more points)
 PRO = np.diag([0.0004 ** 2, 0.0004 ** 2, 0.001 ** 2])
 
 
 WATCH = bool(os.environ.get('WATCH'))
 
 class Cell:
-    """Mot cho co the co chong khoi. x, y: tam; h: nua canh khoi duoi; tops: cac do cao noc co the co."""
+    """A place that may hold a stack of blocks. x, y: centre; h: half side of the lowest block; tops: possible top heights."""
     def __init__(self, name, x, y, base, h, tops, full, r):
         self.name, self.x0, self.y0, self.base, self.h, self.tops, self.r = name, x, y, base, h, tops, r
         self.x, self.y, self.yaw, self.top = x, y, 0.0, (full or 0.0)
         self.full = bool(full)
-        self.live = name[0] != 'E' and name[0] != 'K'      # o co the co khoi moi dua toi
-        self.lump = 0.0                  # noc cua vat la chua nhan ra trong o (0 = khong co)
-        self.P = P0.copy()               # hiep phuong sai (x, y, goc)
-        self.t_still = -9.0              # dung yen (va khong ai cham vao) tu luc nao
-        self.t_seen = -9.0               # lan cuoi nhin ro o nay
+        self.live = name[0] != 'E' and name[0] != 'K'      # cell where new blocks may be brought
+        self.lump = 0.0                  # top of the unrecognised object in the cell (0 = none)
+        self.P = P0.copy()               # covariance (x, y, angle)
+        self.t_still = -9.0              # standing still (and untouched) since when
+        self.t_seen = -9.0               # last time the cell was clearly seen
         self.away, self.jump, self.tn = 0, 0, 0
-        self.moved = None                # cho moi (x, y, so lan, luc) dang cho xac nhan
+        self.moved = None                # new place (x, y, count, time) waiting for confirmation
         self.color, self.cn, self.t_col = 0, 0, -9.0
         self.vote = {}
-        self.sky = None                  # khoi Sky tren dinh thap: (x, y, goc, so diem, luc do), do rieng vi no co the lech so voi cot duoi
-        self.team = 0                    # cot Earth mau gi: +1 do, -1 xanh, 0 chua biet (camera doc)
-        self.red = None                  # huong nua mau do cua khoi Sky con o kho (camera doc)
+        self.sky = None                  # Sky block on top of the tower: (x, y, angle, point count, time), measured separately because it may be off from the column below
+        self.team = 0                    # Earth column colour: +1 red, -1 blue, 0 unknown (read by the camera)
+        self.red = None                  # direction of the red half of a Sky block still in storage (read by the camera)
 
     def forget(self):
         self.x, self.y, self.yaw, self.P, self.full, self.top, self.color, self.cn = self.x0, self.y0, 0.0, P0.copy(), False, 0.0, 0, 0
 
 
 def make_cells(m):
-    """m = +1 doi do, -1 doi xanh (guong x)."""
+    """m = +1 red team, -1 blue team (x mirrored)."""
     C = [Cell(f'E{i}{j}', m * earth_col(i, j)[0], earth_col(i, j)[1], 0.0, EH, (0.35, 0.70), 0.70, 0.08) for j in range(2) for i in range(5)]
     C += [Cell(f'K{c}{r}', q['x'], q['y'], 0.0, SH, (0.20, 0.40), 0.20, 0.10) for (c, r), q in sky_blocks().items()]
     C += [Cell('TE', m * -3.38, -1.02, 0.6, EH, (0.95, 1.30), None, 0.12), Cell('TS', m * -3.46, -1.475, 0.6, SH, (0.80, 1.00), None, 0.09),
@@ -55,7 +55,7 @@ def make_cells(m):
 
 
 def fit_box(Q, x, y, yaw, h, top, L, sp=0.03, sy=0.04, sig=0.007, edge=True):
-    """Khop hinh hop vuong nua canh h, noc cao top vao diem Q. L: vi tri lidar. Tra (x, y, yaw, phuong sai, so diem khop, so diem nam trong long hop)."""
+    """Fits a square box with half side h and top height top to points Q. L: lidar position. Returns (x, y, yaw, variance, fitted points, points inside the box)."""
     x0, y0, a0 = x, y, yaw
     n = 0
     A = np.eye(3)
@@ -82,13 +82,13 @@ def fit_box(Q, x, y, yaw, h, top, L, sp=0.03, sy=0.04, sig=0.007, edge=True):
                 A += (J * w[:, None]).T @ J
                 b += (J * w[:, None]).T @ rk
                 n += len(rk)
-            e = np.abs(o) - h                       # diem nam tren mat nay nhung tho ra ngoai mep: keo hop doc theo mat
+            e = np.abs(o) - h                       # points on this face but sticking out past its edge: pull the box along the face
             k = (np.abs(r) < 0.02) & (e > 0) & (e < 0.06)
             if edge and k.any():
                 ax = np.array([-s, c]) if nx == c and ny == s else np.array([c, s])
                 A[:2, :2] += k.sum() * np.outer(ax, ax)
                 b[:2] -= ax * np.copysign(e[k], o[k]).sum()
-        if len(T):                                  # diem tren noc: chi rang buoc khong duoc tho ra ngoai canh
+        if len(T):                                  # points on the top: only constrain it not to stick out past the edges
             dx, dy = T[:, 0] - x, T[:, 1] - y
             u, v = c * dx + s * dy, -s * dx + c * dy
             k = (np.abs(u) < h + 0.03) & (np.abs(v) < h + 0.03)
@@ -107,7 +107,7 @@ def fit_box(Q, x, y, yaw, h, top, L, sp=0.03, sy=0.04, sig=0.007, edge=True):
     dx, dy = Q[:, 0] - x, Q[:, 1] - y
     u, v = np.abs(c * dx + s * dy), np.abs(-s * dx + c * dy)
     inside = int(((u < h - 0.03) & (v < h - 0.03) & (Q[:, 2] < top - 0.03)).sum())
-    # hiep phuong sai chi tinh tu diem do: huong nao khong thay mat (vd chi thay mot mat, truot doc theo mat) thi phuong sai rat lon
+    # covariance from the measured points only: a direction with no visible face (e.g. only one face visible, sliding along it) gets a very large variance
     A -= np.diag([(sig / sp) ** 2 - (sig / 0.12) ** 2, (sig / sp) ** 2 - (sig / 0.12) ** 2, (sig / sy) ** 2 - (sig / 0.3) ** 2])
     return x, y, yaw, sig ** 2 * np.linalg.inv(A) + SYS, n, inside
 
@@ -118,7 +118,7 @@ class Vision:
         self.m = 1.0 if robot.endswith('red') else -1.0
         self.map = Map()
         self.ins = Ins(*START[robot])
-        tr = '_TR_' in robot                                # TR can kho khoi + Transfer; BR can Transfer + 8 o xay thap
+        tr = '_TR_' in robot                                # TR needs the block storage + Transfer; BR needs the Transfer + 8 tower cells
         self.cells = [c for c in make_cells(self.m) if tr or c.name[0] not in 'EK']
         self.by = {c.name: c for c in self.cells}
         self.j = {}
@@ -133,44 +133,44 @@ class Vision:
         self.trk.pop('foeBR' if role == 'TR' else 'foeTR')
         self.info = {}
         self.err = None                                     # loi tinh toan gan nhat, perceive_node in ra
-        self.emp = 0                                        # TR: so lan quet lien tiep NHIN XUYEN qua cho bong trong nia (nia trong that, khong phai bi che)
-        self.hb = None                                      # BR: tam bong lech tam tay (truoc, trai, len) va luc do
-        self.ball, self.near_ball = None, 0                 # qua bong Mustika: [x, y, z, so diem, luc do, dung yen tu luc]; so lan nhin ro tru bong ma khong thay bong
-        self.junk = []                                      # vat la tren L1/L2: khoi roi, thap do, doi thu
-        self.cand, self.t_yel = None, -9.0                  # vat giong qua cau lidar vua thay; luc camera xac nhan no mau vang
-        self.not_yellow = 0                                 # so anh lien tiep camera khong thay mau vang o cho lidar bao la bong
-        self.keep, self.read = False, []                    # ghi lai tung lan doc anh (chi de danh gia)
-        self.duel, self.dn = False, 0                       # co doi thu tren san khong
+        self.emp = 0                                        # TR: consecutive scans that SEE THROUGH the ball's place in the cradle (truly empty, not occluded)
+        self.hb = None                                      # BR: offset of the ball centre from the hand centre (forward, left, up) and time of measurement
+        self.ball, self.near_ball = None, 0                 # Mustika ball: [x, y, z, point count, time, still since]; number of times the ball pole was clearly seen without the ball
+        self.junk = []                                      # foreign objects on L1/L2: dropped blocks, fallen towers, the opponent
+        self.cand, self.t_yel = None, -9.0                  # sphere-like object the lidar just saw; time the camera confirmed it is yellow
+        self.not_yellow = 0                                 # consecutive images in which the camera sees no yellow where the lidar reports a ball
+        self.keep, self.read = False, []                    # record every image reading (for evaluation only)
+        self.duel, self.dn = False, 0                       # is there an opponent on the field
 
     # ---------- hinh hoc tay ----------
     def tool(self):
-        """(x tam dia, z tam dia, mat trong ngon trai, ngon phai) trong he than."""
+        """(disc centre x, disc centre z, inner face of the left finger, right finger) in the body frame."""
         j = self.j
         return 0.10 + j.get('slide_joint', 0.0), 0.21 + j.get('lift_joint', 0.0), 0.15 + j.get('left_finger_joint', 0.0), \
             0.15 + min(j.get('right_finger_joint', 0.0), j.get('right_upper_joint', 0.0))
 
     def selfmask(self, B):
-        """Diem nao la chinh minh (than, cot, tay)."""
+        """Which points belong to the robot itself (body, column, arm)."""
         x, y, z = B[:, 0], B[:, 1], B[:, 2]
         xc, zd, gl, gr = self.tool()
         ay = np.abs(y)
         me = (np.abs(x) < 0.345) & (ay < 0.345)
-        if gl + gr <= 0.362:                                # dang kep: phia tren mui xe chi co mat sau cua khoi (tay trong thi vung nay rong)
+        if gl + gr <= 0.362:                                # gripping: only the rear face of the block lies above the robot's nose (when the hand is empty this zone is wide)
             me &= ~((x > 0.24) & (ay < 0.15) & (z > 0.23))
         za = zd + self.arm_h - 0.02
         me |= (x > -0.40) & (x < xc - 0.19) & (ay < 0.27) & (np.abs(z - za) < 0.055)
         fk = self.j.get('left_fork_joint', 0.0)
         fin = (z > zd - 0.075) & (z < zd + max(self.arm_h, 0.285) + 0.045)
         me |= fin & (x > xc - 0.28) & (x < xc + (0.09 if self.arm_h > 0.3 else 0.07)) & (((y > gl - 0.006) & (y < gl + 0.055)) | ((y < -gr + 0.006) & (y > -gr - 0.055)))
-        if fk < -0.1:                                   # nia do bong dang cho ra (dang xoay thi che ca vung no quet qua)
+        if fk < -0.1:                                   # ball cradle pointing forward (while rotating, mask the whole zone it sweeps)
             me |= (z < zd + 0.185) & (z > zd + (0.115 if fk < -1.45 else -0.06)) & (x > xc) & (x < xc + 0.27) & (((y > gl - 0.006) & (y < gl + 0.06)) | ((y < -gr + 0.006) & (y > -gr - 0.06)))
         return me
 
-    # ---------- mot lan quet ----------
+    # ---------- one scan ----------
     def scan(self, t, rng, fix=True):
-        """rng: anh khoang cach (tang, tia). Tra True neu dung duoc."""
+        """rng: range image (layer, ray). Returns True if usable."""
         rng = np.array(rng)
-        rng[:, self.seam] = 0.0                             # tia o mep ghep anh cua gpu_lidar: ~35% lan cho khoang cach sai
+        rng[:, self.seam] = 0.0                             # rays at the image seams of gpu_lidar: ~35% of the time a wrong range
         ok = np.isfinite(rng) & (rng > 0.09)
         B = self.dir[ok] * rng[ok][:, None] + LIDAR
         me = self.selfmask(B)
@@ -193,7 +193,7 @@ class Vision:
         a = np.zeros(ok.sum(), bool)
         a[me] = True
         f = rng[ok]
-        f[a] = 0.0                                          # tia trung than / tay minh: coi nhu bi che
+        f[a] = 0.0                                          # rays hitting our own body / arm: treat as occluded
         rng[ok] = f
         lab = self.map.label(W)
         k = (lab == 0) & (np.abs(W[:, 0]) < 5.6) & (np.abs(W[:, 1]) < 5.6) & (W[:, 2] > 0.03) & (W[:, 2] < 2.2)
@@ -202,7 +202,7 @@ class Vision:
         self.R, self.p, self.L, self.rng, self.t = R, p, L, rng, t
         used = np.zeros(len(Q), bool)
         self._hand(F[k], used)
-        keep = used.copy()                                  # khoi trong tay: khong thuoc o nao
+        keep = used.copy()                                  # block in the hand: belongs to no cell
         self.fly = keep
         self.Q, self.used = Q, used
         idx = np.nonzero(ok.ravel())[0][~me][k][keep]
@@ -217,7 +217,7 @@ class Vision:
         return True
 
     def _thru(self, c, x, y, z0, z1, h):
-        """Tia di qua long vat (x, y, z0..z1): (so diem xuyen qua, so diem cham gan do, so diem bi che)."""
+        """Rays through the inside of the object (x, y, z0..z1): (points passing through, points hitting near it, points occluded)."""
         g = 0.5 * h
         P = np.array([(x + a, y + b, z0 + (z1 - z0) * f) for a in (-g, 0.0, g) for b in (-g, 0.0, g) for f in (0.3, 0.7)])
         D = (P - self.L) @ self.R
@@ -231,7 +231,7 @@ class Vision:
         if not v.any():
             return 0, 0, 0
         i, j, d = i[v], j[v], d[v]
-        H = self.L + (self.dir[j, i] * d[:, None]) @ self.R.T      # tia gan nhat co that su di qua long khoi khong (o xa cac tang tia cach nhau ca gang tay)
+        H = self.L + (self.dir[j, i] * d[:, None]) @ self.R.T      # does the nearest ray really pass inside the block (at the far cells the lidar layers are a hand's breadth apart)
         v = (np.abs(H[:, 0] - x) < 0.85 * h) & (np.abs(H[:, 1] - y) < 0.85 * h) & (H[:, 2] > z0 + 0.03) & (H[:, 2] < z1 - 0.03)
         r, d = self.rng[j[v], i[v]], d[v]
         th = r > d + h * 0.6 + 0.05
@@ -239,7 +239,7 @@ class Vision:
         return int(th.sum()), int((~th & ~oc).sum()), int(oc.sum())
 
     def rays(self, tang, tia, v0=-1.05, v1=0.40):
-        """Huong cac tia (trung voi khai bao lidar trong urdf)."""
+        """Ray directions (same as the lidar declared in the urdf)."""
         az = -math.pi + 2 * math.pi / tia * np.arange(tia)
         el = np.linspace(v0, v1, tang)[:, None]
         self.dir = np.stack([np.cos(el) * np.cos(az), np.cos(el) * np.sin(az), np.sin(el) * np.ones(tia)], 2)
@@ -260,7 +260,7 @@ class Vision:
             st = [self._thru(c, c.x, c.y, a, b, h if b - a > 0.3 else SH) for a, b in zip(lay, lay[1:])]
             th, hit = sum(q[0] for q in st), sum(q[1] for q in st)
             i = self._pts(Q, c.x, c.y, h + 0.05, c.base + 0.03, c.top + 0.02)
-            if th + hit >= 3 and th > 1.5 * hit:             # nhin xuyen qua: khong con o cho cu
+            if th + hit >= 3 and th > 1.5 * hit:             # seen through: no longer at the old place
                 c.away += 1
                 if c.away >= 2:
                     if not self._find(c, Q):
@@ -271,7 +271,7 @@ class Vision:
                 return
             c.away = 0
             zt = self._level(c)
-            if abs(zt - c.top) > 0.01:                       # them hoac bot mot lop: xac nhan hai lan
+            if abs(zt - c.top) > 0.01:                       # one layer more or less: confirm twice
                 c.tn += 1
                 if c.tn >= 2:
                     c.top, c.t_still, c.tn = zt, t, 0
@@ -282,19 +282,19 @@ class Vision:
             if len(i) < 4:
                 if hit >= 3:
                     c.t_seen = t
-                    # chi o tren san dau (live): cot trong kho hay bi che, chi con vai diem
-                    if c.live and self._relocate(c, Q):      # tia khong bi che, cung khong xuyen qua, ma quanh cho cu khong co diem nao: o ghi lech ca 2 mat cot (loat7/04: lech 14 cm, BR dung cho het tran)
+                    # only field cells (live): storage columns are often occluded with only a few points left
+                    if c.live and self._relocate(c, Q):      # rays neither occluded nor passing through, yet no points around the old place: the recorded cell is off from both column faces (loat7/04: 14 cm off, BR waited the whole match)
                         i = self._pts(Q, c.x, c.y, h + 0.05, c.base + 0.03, c.top + 0.02)
                         used[i[self._in(Q[i], c, 0.03)]] = True
                 return
             low = min(c.top, c.base + 0.70) if h == EH else c.top
-            # cot kho ghi lech > 3 cm: khi xe da toi gan thi do lai ca o. Lech > 5 cm thi mat cot phia xe nam ngoai cua so tim diem,
-            # khop hop khong bao gio keo ve duoc (loat9/10: E00 lech 66 mm tu giay 59 toi luc kep, TR xo do cot)
+            # storage column recorded > 3 cm off: once the robot is close, remeasure the whole cell. If off by > 5 cm the face towards the robot is outside the point search window,
+            # and the box fit can never pull it back (loat9/10: E00 66 mm off from second 59 until the grip, TR nudged the column over)
             if c.name[0] == 'E' and dist < 2.8 and math.hypot(c.x - c.x0, c.y - c.y0) > 0.03 and self._relocate(c, Q):
                 i = self._pts(Q, c.x, c.y, h + 0.05, c.base + 0.03, c.top + 0.02)
                 used[i[self._in(Q[i], c, 0.03)]] = True
                 return
-            if not c.live:                                   # diem cua khoi ben canh khong duoc keo khoi nay
+            if not c.live:                                   # points of the neighbouring block must not pull this one
                 for q in self.cells:
                     if q is not c and q.full and abs(q.x - c.x) < 0.55 and abs(q.y - c.y) < 0.55 and len(i):
                         w = Q[i]
@@ -307,14 +307,14 @@ class Vision:
             wide = self._pts(Q, c.x, c.y, h + 0.15, c.base + 0.04, low - 0.013)
             wide = wide[~self.fly[wide]]
             loose = len(wide) - int(self._in(Q[wide], c, 0.02).sum()) if c.live else 0
-            if ins > 0.25 * n or n < 4 or loose >= 5 or n < 0.5 * len(P):       # khong khop: khoi co the da xe dich
+            if ins > 0.25 * n or n < 4 or loose >= 5 or n < 0.5 * len(P):       # no fit: the block may have moved
                 if self._relocate(c, Q):
                     used[i[self._in(P, c, 0.03)]] = True
                     return
             if n >= 4 and ins <= 0.25 * n:
                 z, Pp = np.array([x - c.x, y - c.y, yaw - c.yaw]), c.P + PRO
                 Si = np.linalg.inv(Pp + v)
-                if z @ Si @ z > 25.0 and math.hypot(z[0], z[1]) > 0.006:      # da bi dich that (chi xet theo huong do duoc)
+                if z @ Si @ z > 25.0 and math.hypot(z[0], z[1]) > 0.006:      # really moved (judged only along the measurable directions)
                     c.jump += 1
                     if c.jump >= 2:
                         c.P = np.diag([0.03 ** 2, 0.03 ** 2, 0.06 ** 2])
@@ -340,7 +340,7 @@ class Vision:
                     c.t_seen = t
 
     def _sky(self, c, Q):
-        """Tam that cua khoi Sky tren dinh thap, chi do khi dung gan (sap lat)."""
+        """True centre of the Sky block on top of the tower, measured only when standing close (about to flip)."""
         if not c.full or c.top < c.base + 0.85 or math.hypot(c.x - self.L[0], c.y - self.L[1]) > 1.8:
             c.sky = None
             return
@@ -353,7 +353,7 @@ class Vision:
         gx, gy = np.meshgrid(c.x + g, c.y + g, indexing='ij')
         gx, gy = gx.ravel()[:, None], gy.ravel()[:, None]
         k = self._score(S[:: len(S) // 300 + 1], gx, gy, SH)
-        b = np.nonzero(k >= k.max() - 0.5)[0]                # nhieu tam diem bang nhau: lay giua
+        b = np.nonzero(k >= k.max() - 0.5)[0]                # several centres with equal scores: take the middle
         x, y = float(gx[b].mean()), float(gy[b].mean())
         x, y, yaw, v, n, ins = fit_box(P, x, y, 0.0, SH, c.top, self.L, sp=0.05, sy=0.25)
         if n >= 8 and ins <= 0.25 * n and abs(x - c.x) < 0.17 and abs(y - c.y) < 0.17 and abs(yaw) < 0.6 and max(v[0, 0], v[1, 1]) < 0.02 ** 2:
@@ -365,7 +365,7 @@ class Vision:
         return (np.abs(k * dx + s * dy) < c.h + mar) & (np.abs(-s * dx + k * dy) < c.h + mar)
 
     def _level(self, c):
-        """Noc hien tai cua chong o c: lop cao nhat ma tia cham vao."""
+        """Current top of the stack in cell c: the highest layer hit by rays."""
         top, lay = c.top, [c.base, *c.tops]
         for a, b in zip(lay, lay[1:]):
             th, hit, oc = self._thru(c, c.x, c.y, a, b, c.h if b - a > 0.3 else SH)
@@ -386,8 +386,8 @@ class Vision:
         return (fu | fv).sum(1) - 1.5 * ((au < h - 0.025) & (av < h - 0.025)).sum(1)
 
     def _relocate(self, c, Q):
-        """Khoi khong con khop cho cu: tim cho moi. Phai thay cung mot cho 3 lan quet lien tiep moi doi
-        (TR chay sat sau cot tung lam cot 'nhay' 11 cm trong 1 lan quet, BR huc do cot)."""
+        """The block no longer fits its old place: find the new one. The same place must be seen in 3 consecutive scans before switching
+        (TR passing close behind a column once made it 'jump' 11 cm in one scan, and BR knocked the column over)."""
         t, old = self.t, (c.x, c.y, c.yaw, c.P, c.top, c.color, c.cn)
         if self._find(c, Q, True) and math.hypot(c.x - old[0], c.y - old[1]) > 0.012:
             n = c.moved[2] + 1 if c.moved and math.hypot(c.x - c.moved[0], c.y - c.moved[1]) < 0.015 and t - c.moved[3] < 0.15 else 1
@@ -403,7 +403,7 @@ class Vision:
         return False
 
     def _find(self, c, Q, cur=False):
-        """Tim khoi moi trong o: thu nhieu tam, cham diem theo mat hop nhin thay."""
+        """Finds a new block in the cell: tries several centres and scores them by the visible box faces."""
         h = c.h
         i = self._pts(Q, c.x0, c.y0, c.r + h, c.base + 0.04, c.tops[-1] + 0.02)
         i = i[~self.fly[i]]
@@ -411,7 +411,7 @@ class Vision:
         if len(i) < 8:
             return False
         if not c.live and len(i):
-            for q in self.cells:                             # bo cac diem da thuoc khoi ben canh
+            for q in self.cells:                             # drop points already belonging to the neighbouring block
                 if q is not c and q.full and abs(q.x - c.x0) < 0.6 and abs(q.y - c.y0) < 0.6 and len(i):
                     i = i[~self._in(Q[i], q, 0.012)]
             if len(i) < 8:
@@ -433,7 +433,7 @@ class Vision:
         if score[b] < max(6, best + (3 if c.live else 0.25 * max(best, 0) + 6)):
             return False
         x, y = float(gx[b, 0]), float(gy[b, 0])
-        # do cao: lop cao nhat co diem nam gon tren mat hop
+        # height: the highest layer with points well inside the box top
         k = (np.abs(P[:, 0] - x) < h + 0.02) & (np.abs(P[:, 1] - y) < h + 0.02)
         zt = float(np.sort(P[k, 2])[-2]) if k.sum() > 2 else 0.0
         top = min(c.tops, key=lambda q: abs(q - zt))
@@ -449,20 +449,20 @@ class Vision:
         return True
 
     def _hand(self, B, used):
-        """Khoi dang kep: mat sau (phia robot) cua khoi nam o dau so voi tam dia, do doc theo tay. B: diem trong he than."""
+        """Held block: where its rear face (towards the robot) is relative to the disc centre, measured along the arm. B: points in the body frame."""
         xc, zd, gl, gr = self.tool()
         self.hand = None
-        if gl + gr > 0.362:                                 # tay dang mo
+        if gl + gr > 0.362:                                 # hand open
             return
-        lo = 0.19 if gl + gr > 0.30 else 0.11               # dang kep (hoac chum quanh) khoi Earth / Sky
+        lo = 0.19 if gl + gr > 0.30 else 0.11               # gripping (or surrounding) an Earth / Sky block
         k = (B[:, 1] < gl + 0.03) & (B[:, 1] > -gr - 0.03) & (np.abs(B[:, 0] - xc) < 0.24) & (B[:, 2] > zd - lo) & (B[:, 2] < zd + 0.62)
         he = EH if gl + gr > 0.30 else SH
         f = k & (B[:, 1] < gl - 0.025) & (B[:, 1] > -gr + 0.025) & (np.abs(B[:, 0] - xc + he) < 0.13) & (B[:, 2] > zd - 0.8 * he) & (B[:, 2] < zd + (0.48 if he > 0.15 else 0.085))
-        if f.sum() >= 6:                                    # mat sau: mat phang (co the nghieng) day diem nhat
+        if f.sum() >= 6:                                    # rear face: the plane (possibly tilted) with the most points
             x, h, best = B[f, 0] + he - xc, B[f, 2] - zd, (0, 0, 0.0)
-            for s in (np.arange(-10, 11) * 0.025 if he > 0.15 and np.ptp(h) > 0.25 else (0.0,)):        # do doc theo chieu cao: -14..14 do
+            for s in (np.arange(-10, 11) * 0.025 if he > 0.15 and np.ptp(h) > 0.25 else (0.0,)):        # slope along the height: -14..14 degrees
                 q = np.sort(x - s * h)
-                # TR rut tay nhanh, khoi Sky co khi truot 8 cm trong ma kep: gioi han 7.5 cm la 'khong thay', chong lech 8 cm, roi khoi, xe can len va lat
+                # TR retracts its arm fast and a Sky block sometimes slips 8 cm in the gripper: with a 7.5 cm limit it is 'not seen', gets stacked 8 cm off, falls, and the robot runs over it and tips
                 q = q[np.abs(q) < (0.12 if he < 0.15 and '_TR_' in self.robot else 0.075)]
                 if len(q):
                     n = np.searchsorted(q, q + 0.014) - np.arange(len(q))
@@ -471,19 +471,19 @@ class Vision:
                         best = (n[i] * (1 - 0.2 * abs(s)), n[i], float(np.median(q[i:i + n[i]])), s)
             if best[1] >= 6:
                 _, n, o, s = best
-                for _ in range(2 if s or n >= 25 else 0):   # tinh chinh bang binh phuong toi thieu tren cac diem thuoc mat phang
+                for _ in range(2 if s or n >= 25 else 0):   # refined by least squares on the points of the plane
                     g = np.abs(x - s * h - o) < 0.012
                     if he < 0.15 or np.ptp(h[g]) < 0.2:
                         break
                     s, o = np.polyfit(h[g], x[g], 1)
-                self.hand = (float(o + he * (np.hypot(1.0, s) - 1.0)), int(n), float(np.arctan(s)))      # (lech doc tay o ngang tam dia, so diem, goc nghieng ra truoc)
-            if WATCH:                                       # nhat ky: cac lop diem (mm) theo do cao
+                self.hand = (float(o + he * (np.hypot(1.0, s) - 1.0)), int(n), float(np.arctan(s)))      # (offset along the arm at disc height, point count, forward lean angle)
+            if WATCH:                                       # log: point layers (mm) by height
                 b, h = 1000 * x, B[f, 2]
                 self.dbg = ' '.join('%.2f:%d/%.0f..%.0f' % (z, m.sum(), *np.percentile(b[m], [10, 90])) for z in np.arange(0.0, 1.3, 0.1) for m in [(h >= z) & (h < z + 0.1)] if m.sum())
         used |= k
 
     def _extra(self, Q, used):
-        """Co vat la (tay robot khac...) sat ben khoi dang cho lay: chua tinh la dung yen."""
+        """A foreign object (another robot's arm...) is right next to a block waiting to be taken: do not count it as settled yet."""
         F = Q[~used]
         for c in self.cells:
             if not c.live:
@@ -495,14 +495,14 @@ class Vision:
             else:
                 c.busy = False
 
-    # ---------- bong Mustika ----------
-    BR, PIL_BALL, HB = 0.105, (0.0, 4.25, 0.558), (-3.29, -1.61)      # ban kinh; bong tren tru; cho trao tren Transfer
+    # ---------- Mustika ball ----------
+    BR, PIL_BALL, HB = 0.105, (0.0, 4.25, 0.558), (-3.29, -1.61)      # radius; ball on the pole; waiting place for the handover on the Transfer
     def _ball(self, Q, B):
-        """Tim qua cau ban kinh 0.105. TR: tren tru bong, hoac dang nam trong nia. BR: bong TR dua ra o Transfer."""
+        """Finds a sphere of radius 0.105. TR: on the ball pole, or in the cradle. BR: the ball TR holds out at the Transfer."""
         c = None
         if '_TR_' in self.robot:
             xc, zd, gl, gr = self.tool()
-            if gl + gr < 0.19:                               # nia dang khep: bong phai nam truoc dia 0.19
+            if gl + gr < 0.19:                               # cradle closed: the ball must be 0.19 ahead of the disc
                 a = np.array([xc + 0.1875, (gl - gr) / 2, zd + 0.181])
                 c = self._sphere(B, a, (0.04, 0.03, 0.04), 8) or self._ball_z(B, a)
                 c = None if c is None else (self.R @ c[0] + self.p, c[1])
@@ -519,21 +519,21 @@ class Vision:
         else:
             xc, zd, gl, gr = self.tool()
             self.hb = None
-            if 0.185 < gl + gr < 0.23:                       # tay dang kep: neu la bong thi tam bong lech tam tay bao nhieu
+            if 0.185 < gl + gr < 0.23:                       # gripping: if it is the ball, how far its centre is from the hand centre
                 h = np.array([xc, (gl - gr) / 2, zd])
                 q = self._sphere(B, h, (0.07, 0.02, 0.05), 10)
                 if q:
                     self.hb = (*(q[0] - h), self.t)
             a = np.array([self.m * self.HB[0], self.HB[1], 0.96])
-            # cot khoi 35 cm (dang dat hoac con trong tay TR) co diem sat mat Transfer hoac cao hon ngon TR (1.18); bong thi khong
+            # a 35 cm block column (placed or still in TR's hand) has points right at the Transfer floor or above TR's fingers (1.18); a ball does not
             q = Q[(np.abs(Q[:, 0] - a[0]) < 0.24) & (np.abs(Q[:, 1] - a[1]) < 0.16)][:, 2]
             col = int((((q > 0.64) & (q < 0.72)) | ((q > 1.23) & (q < 1.45))).sum())
             if os.environ.get('BONG') and self.ball:
                 print('    cho trao: %d diem cua cot' % col, flush=True)
             if col < 8 and math.hypot(self.L[0] - a[0], self.L[1] - a[1]) < 2.6:
-                c = self._sphere(Q, a, (0.12, 0.12, 0.06), 10)       # bong that: 50-60 diem; tay TR khong, hoac bong bi che mot phan: 12-20 diem
+                c = self._sphere(Q, a, (0.12, 0.12, 0.06), 10)       # real ball: 50-60 points; TR's arm, or a partly hidden ball: 12-20 points
                 self.cand = (*c[0], self.t) if c else None
-                if c and c[1] < 28 and self.t - self.t_yel > 0.6:    # it diem: chi tin khi camera thay dung mau vang o do
+                if c and c[1] < 28 and self.t - self.t_yel > 0.6:    # few points: believe it only if the camera sees yellow exactly there
                     c = None
         if c is None:
             if self.ball and self.t - self.ball[4] > 1.0:
@@ -546,7 +546,7 @@ class Vision:
         self.ball = [*(k * np.array([x, y, z]) + (1 - k) * np.array(o[:3] if o else (x, y, z))), n, self.t, t0]
 
     def _ball_z(self, Q, a):
-        """Tay BR che gan het bong: ngang doc da biet (bong nam trong nia), chi do xem bong cao hon nia bao nhieu (-1..+5 cm)."""
+        """BR's arm hides almost the whole ball: the horizontal position is known (the ball is in the cradle), only measure how high the ball is above the cradle (-1..+5 cm)."""
         P = Q[(np.abs(Q - a) < self.BR + 0.06).all(1)]
         if len(P) < 6:
             return None
@@ -554,12 +554,12 @@ class Vision:
         d = np.linalg.norm(P[None] - (a + np.stack([0 * zs, 0 * zs, zs], 1))[:, None], axis=2)
         s = (np.abs(d - self.BR) < 0.010).sum(1) - 1.0 * (d < self.BR - 0.02).sum(1)
         k = s >= s.max() - 0.5
-        if s.max() < 6 or np.ptp(zs[k]) > 0.016:                # khong ro
+        if s.max() < 6 or np.ptp(zs[k]) > 0.016:                # unclear
             return None
         return a + np.array([0, 0, zs[k].mean()]), int(s.max())
 
     def _sphere(self, Q, a, w, need):
-        """Tam qua cau khop nhieu diem nhat quanh a (sai lech toi da w). Tra (tam, so diem) hoac None."""
+        """Centre of the sphere that fits the most points around a (at most w away). Returns (centre, point count) or None."""
         P = Q[(np.abs(Q - a) < np.array(w) + self.BR + 0.015).all(1)]
         if len(P) < need:
             return None
@@ -573,7 +573,7 @@ class Vision:
         s = (np.abs(d - self.BR) < 0.013).sum(1) - 1.5 * (d < self.BR - 0.03).sum(1)
         b = s >= s.max() - 0.5
         c = G[b].mean(0)
-        for _ in range(8):                                  # tinh chinh: ban kinh da biet, chi tim tam
+        for _ in range(8):                                  # refinement: the radius is known, find only the centre
             v = P - c
             d = np.linalg.norm(v, axis=1) + 1e-9
             g = np.abs(d - self.BR) < 0.016
@@ -591,7 +591,7 @@ class Vision:
     def _robots(self, F):
         t = self.t
         out = []
-        if not self.duel:                                   # vung xuat phat + hanh lang ben kia: ngoai robot doi thu thi khong co vat gi cao hon 0.25 m (cach 9 m, moi lan quet chi 4-10 tia trung)
+        if not self.duel:                                   # start area + corridor on the other side: apart from the opponent robot nothing is taller than 0.25 m (9 m away, only 4-10 rays hit per scan)
             mx = F[:, 0] * self.m
             n = int(((mx > 2.5) & (mx < 5.45) & (F[:, 1] < -3.4) & (F[:, 1] > -5.45) & (F[:, 2] > 0.25)).sum())
             self.dn = self.dn + 1 if n >= 4 else 0
@@ -599,8 +599,8 @@ class Vision:
                 self.duel = True
                 q = self.trk.get('foeBR')
                 if q and not q['on']:
-                    q.update(on=True, t=t, z=0.0)           # dang dung (hoac vua roi) o xuat phat
-        F = F[F[:, 1] < 4.2]                                 # hai kho khoi Earth, bong Mustika: khong phai robot
+                    q.update(on=True, t=t, z=0.0)           # standing at (or just left) the start
+        F = F[F[:, 1] < 4.2]                                 # two Earth storages, Mustika ball: not robots
         if len(F):
             gx, gy = np.floor((F[:, 0] + 6) / 0.12).astype(int), np.floor((F[:, 1] + 6) / 0.12).astype(int)
             key = gx * 128 + gy
@@ -627,32 +627,32 @@ class Vision:
                     D = P
                 lo, hi = np.percentile(D[:, :2], 4, 0), np.percentile(D[:, :2], 96, 0)
                 c = (lo + hi) / 2
-                for a in (0, 1):                             # chi thay mat gan: tam = mat gan + 0.3 m
+                for a in (0, 1):                             # only the near face is visible: centre = near face + 0.3 m
                     if hi[a] - lo[a] < 0.5:
                         c[a] = lo[a] + 0.29 if self.L[a] < lo[a] else hi[a] - 0.29 if self.L[a] > hi[a] else c[a]
                 out.append((c, float(g), len(P)))
         self.seen_robots = out
         try:
             self._foe_up(F)
-        except Exception as e:                              # mat dau doi thu con hon sap ca chuong trinh nhan biet (xe chay mu la lat)
+        except Exception as e:                              # losing track of the opponent is better than crashing the whole perception program (the robot would drive blind and tip)
             self.err = f'_foe_up: {type(e).__name__}: {e}'
         free = list(out)
         for k, q in self.trk.items():
-            if k == 'foeBR':                                # theo doi rieng o _foe_up
+            if k == 'foeBR':                                # tracked separately in _foe_up
                 continue
             best, bd = None, 9.0
             new = k != 'mate' and not q['on']
             for r in free:
                 x, y = r[0]
-                # lan dau: doi thu phai o san that (khong tren L1/L2) sau ben nua san cua ho, noi dong doi khong bao gio toi, va thay lien tiep 5 lan
+                # first time: the opponent must be on the ground (not on L1/L2) deep in its own half, where a teammate never goes, and seen 5 times in a row
                 if new and (abs(x) < 2.95 and abs(y) < 2.95 or x * self.m < 1.2):
                     continue
                 up, mx = abs(x) < 2.95 and abs(y) < 2.95, x * self.m
-                # TR khong len L1/L2 va khong roi nua san cua minh; BR sau khi len L1 thi o tren do. Doi thu chi duoc ghi nhan khi da thay ben nua san cua ho
+                # TR never goes onto L1/L2 nor leaves its own half; BR stays on L1 once it is up there. An opponent is registered only after being seen in its own half
                 if q['tr'] and up or k == 'foeTR' and mx < 0.3 or k == 'mate' and mx > 0.3 and not up or k == 'foeBR' and mx < 0.3 and not up:
                     continue
-                # TR tim BR: tam xe khong bao gio nam trong o thap; thap thieu Sky chua khop o khoi hay bi nhan nham la BR (p2 xanh: trao bong cham 6 s)
-                if k == 'mate' and not q['tr'] and any(math.hypot(x - a, y - b) < 0.24 for a, b in [(c.x, c.y) for c in self.cells if c.name[0] in 'LC'] + [(self.m * 2.71, -2.71), (self.m * 2.71, 2.71)]):      # ca hai goc L1 rieng cua doi thu (khong co trong cells): thap cua ho bi nham la BR, TR cho 30 s (loat9/08)
+                # TR looking for BR: the robot centre is never inside a tower cell; a tower without its Sky that is not yet recognised is often mistaken for BR (p2 blue: ball handover 6 s late)
+                if k == 'mate' and not q['tr'] and any(math.hypot(x - a, y - b) < 0.24 for a, b in [(c.x, c.y) for c in self.cells if c.name[0] in 'LC'] + [(self.m * 2.71, -2.71), (self.m * 2.71, 2.71)]):      # both private L1 corners of the opponent (not in cells): their towers were mistaken for BR and TR waited 30 s (loat9/08)
                     continue
                 d = math.hypot(x - q['p'][0], y - q['p'][1])
                 lim = 0.7 + 3.5 * min(t - q['t'], 6.0) if q['t'] is not None else 9.0 if new else 1.2 if t < 8 else 9.0
@@ -674,7 +674,7 @@ class Vision:
                     q['up'] = True
 
     def _foe_up(self, F):
-        """BR doi thu tren L1/L2: o day ngoai cac thap da biet (o khoi) va chinh minh thi chi con no, nen vai diem lidar cung du."""
+        """Opponent BR on L1/L2: up here, apart from the known towers (block cells) and ourselves, it is the only thing, so a few lidar points are enough."""
         q, t = self.trk.get('foeBR'), self.t
         if q is None or t < 5.0 or not self.duel:
             return
@@ -682,11 +682,11 @@ class Vision:
         g = np.where(l2, 0.9, 0.6)
         k = (np.abs(F[:, 0]) < 2.95) & (np.abs(F[:, 1]) < 2.95) & (F[:, 2] > g + 0.10) & (np.hypot(F[:, 0] - self.p[0], F[:, 1] - self.p[1]) > 0.52)
         P, g = F[k], g[k]
-        # cho dat thap: diem cua khoi (ke ca khi o chua nhan ra khoi) khong phai xe; tam xe khong bao gio vao day. Hai goc L1 ben doi thu khong co trong cells
+        # tower places: points of blocks (even if the cell has not recognised them yet) are not a robot; a robot centre is never there. The opponent's two L1 corners are not in cells
         for x, y in [(c.x, c.y) for c in self.cells if c.name[0] in 'LC'] + [(self.m * 2.71, -2.71), (self.m * 2.71, 2.71)]:
             k = (np.abs(P[:, 0] - x) > 0.26) | (np.abs(P[:, 1] - y) > 0.26)
             P, g = P[k], g[k]
-        # gom thanh vai cum; cum nam yen lau la khoi roi / thap do (hoac doi thu chet may), cum nao dong moi la doi thu dang chay
+        # group into a few clusters; a cluster lying still for long is a dropped block / fallen tower (or a dead opponent), a moving one is the opponent driving
         L = []
         for _ in range(4):
             if len(P) < 4:
@@ -705,7 +705,7 @@ class Vision:
                 continue
             lo, hi = np.percentile(W[:, :2], 4, 0), np.percentile(W[:, :2], 96, 0)
             c = (lo + hi) / 2
-            for a in (0, 1):                                # chi thay mat gan: tam = mat gan + 0.3 m
+            for a in (0, 1):                                # only the near face is visible: centre = near face + 0.3 m
                 if h > 0.42 and hi[a] - lo[a] < 0.5:
                     c[a] = lo[a] + 0.29 if self.L[a] < lo[a] else hi[a] - 0.29 if self.L[a] > hi[a] else c[a]
             o = min(self.junk, key=lambda o: math.hypot(o['p'][0] - c[0], o['p'][1] - c[1]), default=None)
@@ -713,12 +713,12 @@ class Vision:
                 o = dict(p=c, t0=t, n=0)
                 self.junk.append(o)
             o.update(t=t, n=o['n'] + 1, h=max(h, o.get('h', 0.0)))
-            home = abs(c[0] - self.m * 2.41) < 0.35 and abs(c[1] + 1.12) < 0.35 and h > 0.6      # cho doi thu dung cho hang: dung yen lau van la no
+            home = abs(c[0] - self.m * 2.41) < 0.35 and abs(c[1] + 1.12) < 0.35 and h > 0.6      # the opponent's waiting place for goods: still the opponent even if it stands for long
             L.append((c, len(W), h, o['n'] > 25 and t - o['t0'] > 8.0 and not home))
         self.junk = [o for o in self.junk if t - o['t'] < (15.0 if o['n'] > 25 else 1.0)]
         age = t - q['t'] if q['on'] and q['t'] is not None else 99.0
         far = lambda c: math.hypot(c[0] - q['p'][0], c[1] - q['p'][1])
-        # nong co cot nang luon cao hon 0.6 m; mot khoi Earth roi chi 0.35 m. Vat nam yen chi la doi thu neu dang theo doi dung no
+        # the chassis with its lift column is always taller than 0.6 m; a dropped Earth block is only 0.35 m. A still object is the opponent only if we were already tracking it
         R_ = [r for r in L if r[2] > 0.42 and (not r[3] or q['on'] and far(r[0]) < 0.4) and (far(r[0]) < 0.8 + 3.5 * age or r[1] >= 25 and age > 0.5)]
         if len(R_) > 1 and any(not r[3] for r in R_):
             R_ = [r for r in R_ if not r[3]]
@@ -734,8 +734,8 @@ class Vision:
 
     # ---------- camera ----------
     def image(self, t, I, draw=None):
-        """I: anh (cao, rong, 3) RGB. Doc mau khoi Sky (o kho, tren thap), mau cot Earth va kiem tra bong Mustika bang xu ly anh (camera.py).
-        Lidar cho biet khoi nam o dau, camera cho biet no mau gi. draw: anh de ve ket qua len (video, bao cao)."""
+        """I: image (height, width, 3) RGB. Reads Sky block colours (storage, towers), Earth column colours and checks the Mustika ball by image processing (camera.py).
+        The lidar says where a block is, the camera says what colour it is. draw: image to draw the results on (video, report)."""
         q = self.ins.at(t)
         if q is None or abs(q[0] - t) > 0.021:
             return
@@ -756,7 +756,7 @@ class Vision:
                 continue
             if c.name[0] == 'K' and abs(c.top - 0.2) < 0.01 and d < 2.6:
                 w, Q = camera.sky_top(M, view, c.x, c.y, c.yaw, c.top)
-                if w:                                        # bo phieu: thinh thoang tay robot che mot goc lam doc nham
+                if w:                                        # voting: sometimes the robot's arm hides a corner and causes a misreading
                     c.vote[w] = c.vote.get(w, 0) + 1
                     v = sorted(c.vote.items(), key=lambda a: -a[1])
                     c.red = v[0][0] if v[0][1] >= 3 and (len(v) < 2 or v[0][1] >= 2 * v[1][1]) else None
@@ -783,10 +783,10 @@ class Vision:
             self.read.append(('B', tuple(p), t, 1, float(np.linalg.norm(p - O)))) if self.keep else None
         if self.cand and t - self.cand[3] < 0.3 and (camera.yellow_at(M, view, self.cand[:3]) or 0.0) > 0.5:
             self.t_yel = t
-        if self.ball and t - self.ball[4] < 0.3:             # lidar thay hinh cau: camera phai thay mau vang o dung cho do
+        if self.ball and t - self.ball[4] < 0.3:             # the lidar sees a sphere: the camera must see yellow exactly there
             y = camera.yellow_at(M, view, self.ball[:3])
             self.not_yellow = 0 if y is None or y > 0.15 else self.not_yellow + 1
-            if self.not_yellow >= 3:                         # 3 anh lien tiep khong vang: tay robot hoac khoi, khong phai bong
+            if self.not_yellow >= 3:                         # 3 consecutive images without yellow: a robot arm or a block, not the ball
                 self.ball = None
         else:
             self.not_yellow = 0

@@ -45,5 +45,5 @@ At run time the robots are generated from `src/robocon2027_robots/urdf/*.xacro`.
 To uninstall, delete this folder. Downloaded packages stay in `~/.cache/rattler` and can be deleted if pixi is not used for anything else.
 
 ## Good to know
-- One change to the original field: a lining ring was added to the cup holding the yellow ball, because in the original the ball was stuck and could not be taken out. It is between `<!-- LOT` and `<!-- het LOT -->` in `robocon2027_arena.sdf`.
+- One change to the original field: a lining ring was added to the cup holding the yellow ball, because in the original the ball was stuck and could not be taken out. It is between `<!-- LOT` and `<!-- end LOT -->` in `robocon2027_arena.sdf`.
 - The robots are sometimes taller than the 1200 mm allowed by the rules: BR up to 1457 mm, TR up to 1329 mm. Not fixed yet.

@@ -83,7 +83,7 @@
     <update_rate>15</update_rate>
 
     <topic>/$(arg robot_ns)/scan</topic>
-    <!-- Frame ID phải trùng với frame trong URDF -->
+    <!-- The frame ID must match the frame in the URDF -->
     <gz_frame_id>${p}laser_link</gz_frame_id>
     <lidar>
       <scan>
@@ -145,7 +145,7 @@
     <joint name="${p}left_finger_joint"><command_interface name="position"><param name="min">-0.0825</param><param name="max">0.0825</param></command_interface><state_interface name="position"/><state_interface name="velocity"/></joint>
     <joint name="${p}right_finger_joint"><command_interface name="position"><param name="min">-0.0825</param><param name="max">0.0825</param></command_interface><state_interface name="position"/><state_interface name="velocity"/></joint>
   </ros2_control>
-<!-- Cấu hình ma sát cao và chống trượt cho ngón kẹp trái -->
+<!-- High friction, anti-slip settings for the left gripper finger -->
   <gazebo reference="${p}left_finger">
     <collision>
       <surface>
@@ -167,7 +167,7 @@
     </collision>
   </gazebo>
 
-  <!-- Cấu hình ma sát cao và chống trượt cho ngón kẹp phải -->
+  <!-- High friction, anti-slip settings for the right gripper finger -->
   <gazebo reference="${p}right_finger">
     <collision>
       <surface>

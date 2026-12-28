@@ -25,7 +25,7 @@
     <render_engine>ogre2</render_engine>
     </plugin> 
  <gui fullscreen="0">
-      <!-- Bắt buộc phải có MinimalScene để hiển thị khung cảnh 3D -->
+      <!-- MinimalScene is required to show the 3D scene -->
       <plugin filename="MinimalScene" name="3D View">
         <gz-gui>
           <title>3D View</title>
@@ -39,7 +39,7 @@
         <camera_pose>-6 0 6 0 0.5 0</camera_pose>
       </plugin>
 
-      <!-- Cho phép dùng chuột xoay, zoom góc nhìn 3D -->
+      <!-- Allows rotating and zooming the 3D view with the mouse -->
       <plugin filename="GzSceneManager" name="Scene Manager">
         <gz-gui>
           <property key="resizable" type="bool">false</property>
@@ -59,7 +59,7 @@
         </gz-gui>
       </plugin>
 
-      <!-- Thanh điều khiển Play / Pause / Step -->
+      <!-- Play / Pause / Step controls -->
       <plugin filename="WorldControl" name="World control">
         <gz-gui>
           <title>World control</title>
@@ -75,7 +75,7 @@
         <start_paused>true</start_paused>
       </plugin>
 
-      <!-- Bảng hiển thị Sim Time, Real Time và RTF -->
+      <!-- Panel showing Sim Time, Real Time and RTF -->
       <plugin filename="WorldStats" name="World stats">
         <gz-gui>
           <title>World stats</title>
@@ -99,13 +99,13 @@
       <shadows>false</shadows>
     </scene>
 
-    <!-- ĐÈN GÓC 1: TRÊN - TRÁI (Tọa độ dương X, dương Y) -->
+    <!-- CORNER LIGHT 1: TOP - LEFT (positive X, positive Y) -->
     <light name='corner_light_1' type='point'>
       <pose>4.5 4.5 5.0 0 0 0</pose>
       <diffuse>0.8 0.8 0.8 1</diffuse>
       <specular>0.1 0.1 0.1 1</specular>
       <attenuation>
-        <range>15</range> <!-- Tầm chiếu 15m để phủ tới tâm và rìa sân -->
+        <range>15</range> <!-- 15 m range to cover the centre and the edges of the field -->
         <constant>0.5</constant>
         <linear>0.02</linear>
         <quadratic>0.001</quadratic>
@@ -113,7 +113,7 @@
       <cast_shadows>0</cast_shadows>
     </light>
 
-    <!-- ĐÈN GÓC 2: TRÊN - PHẢI (Tọa độ âm X, dương Y) -->
+    <!-- CORNER LIGHT 2: TOP - RIGHT (negative X, positive Y) -->
     <light name='corner_light_2' type='point'>
       <pose>-4.5 4.5 5.0 0 0 0</pose>
       <diffuse>0.8 0.8 0.8 1</diffuse>
@@ -127,7 +127,7 @@
       <cast_shadows>0</cast_shadows>
     </light>
 
-    <!-- ĐÈN GÓC 3: DƯỚI - TRÁI (Tọa độ dương X, âm Y) -->
+    <!-- CORNER LIGHT 3: BOTTOM - LEFT (positive X, negative Y) -->
     <light name='corner_light_3' type='point'>
       <pose>4.5 -4.5 5.0 0 0 0</pose>
       <diffuse>0.8 0.8 0.8 1</diffuse>
@@ -141,7 +141,7 @@
       <cast_shadows>0</cast_shadows>
     </light>
 
-    <!-- ĐÈN GÓC 4: DƯỚI - PHẢI (Tọa độ âm X, âm Y) -->
+    <!-- CORNER LIGHT 4: BOTTOM - RIGHT (negative X, negative Y) -->
     <light name='corner_light_4' type='point'>
       <pose>-4.5 -4.5 5.0 0 0 0</pose>
       <diffuse>0.8 0.8 0.8 1</diffuse>

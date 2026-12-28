@@ -471,18 +471,18 @@ def _launch_mode(context):
     # =========================================================
     # set_env_action
     # =========================================================
-    # 1. Định nghĩa đường dẫn tới thư mục models của bạn
-    # Sử dụng os.path.expanduser('~') để thay thế cho dấu '~' trong Python
+    # 1. Path to your models folder
+    # Use os.path.expanduser('~') to expand '~' in Python
     models_path = os.path.join(package_share, 'models')
 
-    # Nếu hệ thống đã có sẵn biến GZ_SIM_RESOURCE_PATH, ta sẽ cộng chuỗi nối tiếp nó
+    # If GZ_SIM_RESOURCE_PATH already exists, append to it
     current_gz_path = os.environ.get('GZ_SIM_RESOURCE_PATH', '')
     if current_gz_path:
         full_gz_path = f"{models_path}:{current_gz_path}"
     else:
         full_gz_path = models_path
 
-    # 2. Tạo hành động cấu hình biến môi trường cho Gazebo
+    # 2. Action that sets the environment variable for Gazebo
     set_env_action = SetEnvironmentVariable(
         name='GZ_SIM_RESOURCE_PATH', 
         value=full_gz_path

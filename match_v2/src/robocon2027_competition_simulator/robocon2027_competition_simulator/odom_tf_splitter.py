@@ -27,7 +27,7 @@ class OdomTfSplitter(Node):
             durability=DurabilityPolicy.VOLATILE
         )
 
-        # Dictionary chứa publisher TF riêng của từng robot
+        # Dictionary holding a separate TF publisher per robot
         self.tf_publishers = {}
 
         self.odom_subscriptions = []

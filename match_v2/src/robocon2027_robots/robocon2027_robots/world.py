@@ -1,5 +1,5 @@
-"""Doc toa do that cua khoi tu Gazebo (chi dung cho trong tai va do dac, robot KHONG dung).
-ros_gz_bridge lam mat ten, nen lay danh sach ten 1 lan bang `gz topic` roi ghep theo thu tu."""
+"""Reads the blocks' true positions from Gazebo (only for the referee and measurements, the robots do NOT use it).
+ros_gz_bridge drops the names, so the name list is fetched once with `gz topic` and matched by order."""
 import json, math, subprocess, threading, time
 from rclpy.serialization import deserialize_message
 from tf2_msgs.msg import TFMessage
@@ -12,7 +12,7 @@ class Blocks:
         self.p, self.names, self.busy, self.t = {}, None, False, 0.0
         node.create_subscription(TFMessage, TOPIC, self.raw, 1, raw=True)
     def raw(self, b):
-        # giai ma TF nang (~50 khung): chi lam o tan so can thiet de khong lam tre vong dieu khien
+        # decoding TF is heavy (~50 frames): do it only as often as needed so the control loop is not delayed
         t = time.monotonic()
         if t >= self.next:
             self.next = t + self.gap

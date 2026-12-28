@@ -22,7 +22,7 @@
     odom_frame_id: odom
     base_frame_id: base_footprint
     tf_frame_prefix_enable: true
-    # Để trống chuỗi để controller tự động lấy namespace ("robot1") làm prefix
+    # Leave the string empty so the controller uses the namespace ("robot1") as prefix
     tf_frame_prefix: "" 
     enable_odom_tf: false
     linear.x.max_acceleration: 5.0
