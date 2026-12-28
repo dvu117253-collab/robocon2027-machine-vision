@@ -1,0 +1,16 @@
+# Explicit machine-vision laboratory scenario, NOT the full match layout/scoring.
+# Keep the actual original field and legal compact start; use one 200 mm red test block.
+# Ground delivery pad intentionally separate from the raised official Transfer Area.
+red_block_spawn: [-3.15, -4.25, 0.10]
+blue_decoy_spawn: [-1.80, -3.60, 0.10]
+drop_pad: [-1.55, -4.25, 0.0]
+block_size_m: 0.20
+survey_yaw: 0.0  # after egress, turn in place to face the block area
+# Stop short of the pad: a skewed Nav2 arrival at x=-2.50 put the blue decoy inside the
+# Collision Monitor stop polygon. The final approach to the pad is then made squarely.
+drop_base_pose: [-2.80, -4.25, 0.0]
+# All autonomous Nav2 goals remain in this conservative red-side training strip.
+nav_bounds: [-4.90, -0.95, -4.80, -3.45]
+# Egress before regular envelope navigation: from legal start face north.
+egress_distance_m: 0.88
+pickup_standoff_m: 0.95

@@ -1,0 +1,53 @@
+#!/usr/bin/env python3
+"""So ket qua doc anh cua camera voi vi tri that trong Gazebo.  python3 danh_gia_camera.py THU_MUC [THU_MUC ...]"""
+import bisect, glob, json, math, sys
+import numpy as np
+
+
+def main():
+    S = {}
+    def add(k, ok): S.setdefault(k, []).append(ok)
+    E = []
+    for d in sys.argv[1:]:
+        T = [json.loads(l) for l in open(d + '/that.jsonl')]
+        tt = [q[0] for q in T]
+        for f in glob.glob(d + '/*_doc.jsonl'):
+            R = [json.loads(l) for l in open(f)]
+            for kind, name, t, w, dist in R:
+                i = bisect.bisect(tt, t)
+                if i == 0 or i >= len(T) or T[i][0] - T[i - 1][0] > 0.5:
+                    continue
+                a, b = T[i - 1][1], T[i][1]
+                if kind == 'B':
+                    m = [k for k in a if k.startswith('mustika')]
+                    if m:
+                        E.append((dist, min(math.dist(name, a[k][:3]) for k in m)))
+                    continue
+                sky = {k: v for k, v in a.items() if len(v) > 3 and k in b and math.dist(v[:3], b[k][:3]) < 0.004}
+                if kind == 'K':
+                    c, r = int(name[1]), int(name[2])
+                    x, y = -0.4 + 0.2 * c, -4.65 + 0.2 * r
+                    q = [v for v in sky.values() if math.hypot(v[0] - x, v[1] - y) < 0.12 and v[2] < 0.15]
+                    if len(q) != 1:
+                        continue
+                    v = q[0][3:5]
+                    if max(map(abs, v)) < 0.94:                       # khoi xoay hon 20 do: 'huong truc san' khong con ro nghia
+                        continue
+                    add('Sky o kho, huong nua do', None if w is None else w[int(abs(v[1]) > abs(v[0]))] * v[int(abs(v[1]) > abs(v[0]))] > 0)
+                else:
+                    from_xy = {'L2S': (-1.25, -1.25), 'L2N': (-1.25, 1.25), 'L2S2': (1.25, -1.25), 'L2N2': (1.25, 1.25), 'L1S': (-2.71, -2.71), 'L1N': (-2.71, 2.71), 'C_S': (0, -2.71), 'C_N': (0, 2.71)}[name]
+                    q = [v for v in sky.values() if abs(abs(v[0]) - abs(from_xy[0])) < 0.2 and abs(v[1] - from_xy[1]) < 0.2 and v[2] > 1.2 and abs(v[5]) > 0.95]
+                    q = [v for v in q if name[:2] == 'L1' or v[0] * from_xy[0] >= -0.05]
+                    if len(q) == 1:
+                        add('Sky tren thap, mau ngua len', None if w == 0 else w * q[0][5] > 0)
+    out = {}
+    for k, v in S.items():
+        r = [q for q in v if q is not None]
+        out[k] = dict(anh=len(v), doc_duoc=len(r), dung=sum(r), ti_le_dung=round(sum(r) / max(len(r), 1), 4))
+    if E:
+        e = np.array([q[1] for q in E]); d = np.array([q[0] for q in E])
+        out['Bong Mustika, chi dung camera'] = dict(lan=len(e), sai_so_giua_m=round(float(np.median(e)), 3), sai_so_90pt_m=round(float(np.percentile(e, 90)), 3), xa_nhat_m=round(float(d.max()), 2))
+    print(json.dumps(out, ensure_ascii=False, indent=1))
+
+
+main()

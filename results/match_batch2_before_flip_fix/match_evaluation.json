@@ -1,0 +1,99 @@
+{
+  "matches": 8,
+  "mean": 88.8,
+  "median": 95.0,
+  "min": 55,
+  "max": 95,
+  "with_complete_tower": 7,
+  "with_violation": 0,
+  "runs": [
+    {
+      "run": "20261227_113409_match_168913",
+      "total": 55,
+      "transfer": 25,
+      "tower": 30,
+      "complete_towers": 0,
+      "violations": 0,
+      "tower_done_s": 173.91,
+      "finished": true,
+      "failure": ""
+    },
+    {
+      "run": "20261227_113727_match_170788",
+      "total": 95,
+      "transfer": 25,
+      "tower": 70,
+      "complete_towers": 1,
+      "violations": 0,
+      "tower_done_s": 176.33,
+      "finished": true,
+      "failure": ""
+    },
+    {
+      "run": "20261227_114046_match_172712",
+      "total": 95,
+      "transfer": 25,
+      "tower": 70,
+      "complete_towers": 1,
+      "violations": 0,
+      "tower_done_s": 168.35,
+      "finished": true,
+      "failure": ""
+    },
+    {
+      "run": "20261227_114405_match_174762",
+      "total": 95,
+      "transfer": 25,
+      "tower": 70,
+      "complete_towers": 1,
+      "violations": 0,
+      "tower_done_s": 166.59,
+      "finished": true,
+      "failure": ""
+    },
+    {
+      "run": "20261227_114723_match_176666",
+      "total": 85,
+      "transfer": 15,
+      "tower": 70,
+      "complete_towers": 1,
+      "violations": 0,
+      "tower_done_s": 172.17,
+      "finished": true,
+      "failure": ""
+    },
+    {
+      "run": "20261227_115040_match_178490",
+      "total": 95,
+      "transfer": 25,
+      "tower": 70,
+      "complete_towers": 1,
+      "violations": 0,
+      "tower_done_s": 167.43,
+      "finished": true,
+      "failure": ""
+    },
+    {
+      "run": "20261227_115400_match_180334",
+      "total": 95,
+      "transfer": 25,
+      "tower": 70,
+      "complete_towers": 1,
+      "violations": 0,
+      "tower_done_s": 170.88,
+      "finished": true,
+      "failure": ""
+    },
+    {
+      "run": "20261227_115717_match_182289",
+      "total": 95,
+      "transfer": 25,
+      "tower": 70,
+      "complete_towers": 1,
+      "violations": 0,
+      "tower_done_s": 170.41,
+      "finished": true,
+      "failure": ""
+    }
+  ]
+}

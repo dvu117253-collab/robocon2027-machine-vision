@@ -1,0 +1,279 @@
+<?xml version="1.0"?>
+<!-- Robot Robocon 2027 dung chung cho TR va BR (doi do / doi xanh).
+     Goc base_link: tam khung, nam o mat san khi 4 chan thu het. -->
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro" xmlns:gz="http://gazebosim.org/schema">
+  <!-- ===== Thong so thiet ke ===== -->
+  <xacro:property name="wheel_r" value="0.06"/>
+  <xacro:property name="wheel_y" value="0.265"/>
+  <xacro:property name="axle_x1" value="0.285"/>
+  <xacro:property name="axle_x2" value="0.095"/>
+  <xacro:property name="leg_stroke" value="0.45"/>
+  <xacro:property name="chassis_l" value="0.62"/>
+  <xacro:property name="chassis_w" value="0.44"/>
+  <xacro:property name="chassis_h" value="0.10"/>
+  <xacro:property name="chassis_z0" value="0.045"/>
+  <xacro:property name="pivot_c" value="0.5"/>
+  <xacro:property name="disc_t" value="0.012"/>
+  <xacro:property name="lidar_x" value="-0.12"/>
+  <xacro:property name="lidar_y" value="-0.30"/>
+  <xacro:property name="lidar_z" value="0.66"/>
+  <xacro:property name="lidar_n" value="640"/>
+  <xacro:property name="lidar_m" value="40"/>
+  <xacro:property name="lidar_v0" value="-1.05"/>
+  <xacro:property name="lidar_v1" value="0.40"/>
+  <xacro:property name="lidar_hz" value="12.5"/>
+
+  <xacro:macro name="box_inertial" params="m x y z oxyz:='0 0 0'">
+    <inertial><origin xyz="${oxyz}"/><mass value="${m}"/>
+      <inertia ixx="${m*(y*y+z*z)/12}" ixy="0" ixz="0" iyy="${m*(x*x+z*z)/12}" iyz="0" izz="${m*(x*x+y*y)/12}"/>
+    </inertial>
+  </xacro:macro>
+  <xacro:macro name="vbox" params="x y z oxyz mat"><visual><origin xyz="${oxyz}"/><geometry><box size="${x} ${y} ${z}"/></geometry><material name="${mat}"/></visual></xacro:macro>
+  <xacro:macro name="cbox" params="x y z oxyz"><collision><origin xyz="${oxyz}"/><geometry><box size="${x} ${y} ${z}"/></geometry></collision></xacro:macro>
+
+  <!-- Dieu khien vi tri: servo toc do, toc do toi da = vmax -->
+  <xacro:macro name="pos_ctrl" params="joint idx vmax">
+    <gazebo><plugin filename="gz-sim-joint-position-controller-system" name="gz::sim::systems::JointPositionController">
+      <joint_name>${joint}</joint_name><use_actuator_msg>true</use_actuator_msg><actuator_number>${idx}</actuator_number>
+      <topic>/${ns}/actuators</topic><use_velocity_commands>true</use_velocity_commands>
+      <cmd_max>${vmax}</cmd_max><cmd_min>${-vmax}</cmd_min>
+    </plugin></gazebo>
+  </xacro:macro>
+
+  <xacro:macro name="wheel" params="i side y fdir idx">
+    <link name="${p}wheel_${side}${i}">
+      <inertial><mass value="0.4"/><inertia ixx="0.0008" ixy="0" ixz="0" iyy="0.0010" iyz="0" izz="0.0008"/></inertial>
+      <visual><origin rpy="1.5707963 0 0"/><geometry><cylinder radius="${wheel_r}" length="0.05"/></geometry><material name="black"/></visual>
+      <collision><geometry><sphere radius="${wheel_r}"/></geometry></collision>
+    </link>
+    <joint name="${p}wheel_${side}${i}_joint" type="continuous"><parent link="${p}axle${i}"/><child link="${p}wheel_${side}${i}"/>
+      <origin xyz="0 ${y} 0"/><axis xyz="0 1 0"/><limit effort="25" velocity="90"/></joint>
+    <gazebo reference="${p}wheel_${side}${i}"><collision><surface><friction><ode>
+      <mu>1.2</mu><mu2>0.0</mu2><fdir1 gz:expressed_in="${p}base_link">${fdir}</fdir1></ode></friction></surface></collision></gazebo>
+    <gazebo><plugin filename="gz-sim-joint-controller-system" name="gz::sim::systems::JointController">
+      <joint_name>${p}wheel_${side}${i}_joint</joint_name><use_actuator_msg>true</use_actuator_msg>
+      <actuator_number>${idx}</actuator_number><topic>/${ns}/actuators</topic></plugin></gazebo>
+  </xacro:macro>
+
+  <xacro:macro name="imu_noise" params="a s b"><xacro:element xacro:name="${a}"><noise type="gaussian"><mean>0</mean><stddev>${s}</stddev><bias_mean>0</bias_mean><bias_stddev>${b}</bias_stddev></noise></xacro:element></xacro:macro>
+
+  <!-- Mot truc = 1 chan nang + 2 banh mecanum -->
+  <xacro:macro name="axle" params="i x fl fr pivot">
+    <link name="${p}axle${i}">
+      <xacro:box_inertial m="0.8" x="0.05" y="0.48" z="0.05"/>
+      <xacro:vbox x="0.03" y="0.48" z="0.02" oxyz="0 0 0" mat="steel"/>
+      <xacro:vbox x="0.03" y="0.015" z="0.50" oxyz="0 0.23 0.25" mat="steel"/>
+      <xacro:vbox x="0.03" y="0.015" z="0.50" oxyz="0 -0.23 0.25" mat="steel"/>
+    </link>
+    <!-- hai truc truoc lac tu do quanh truc doc (nhu cau truoc may cay): 4 banh luon chia tai xac dinh, khong bi kenh cheo -->
+    <xacro:if value="${pivot}">
+      <link name="${p}leg${i}"><xacro:box_inertial m="0.4" x="0.05" y="0.10" z="0.05"/>
+        <xacro:vbox x="0.035" y="0.06" z="0.035" oxyz="0 0 0" mat="black"/></link>
+      <joint name="${p}axle${i}_joint" type="revolute"><parent link="${p}leg${i}"/><child link="${p}axle${i}"/>
+        <axis xyz="1 0 0"/><limit lower="-0.02" upper="0.02" effort="100" velocity="10"/><dynamics damping="${pivot_c}" friction="0"/></joint>
+    </xacro:if>
+    <joint name="${p}leg${i}_joint" type="prismatic"><parent link="${p}base_link"/><child link="${p}${'leg' if pivot else 'axle'}${i}"/>
+      <origin xyz="${x} 0 ${wheel_r}"/><axis xyz="0 0 -1"/><limit lower="-0.06" upper="${leg_stroke}" effort="1200" velocity="3.0"/></joint>
+    <xacro:pos_ctrl joint="${p}leg${i}_joint" idx="${i-1}" vmax="2.5"/>
+    <xacro:wheel i="${i}" side="l" y="${wheel_y}" fdir="${fl}" idx="${2*(i-1)}"/>
+    <xacro:wheel i="${i}" side="r" y="${-wheel_y}" fdir="${fr}" idx="${2*(i-1)+1}"/>
+  </xacro:macro>
+
+  <xacro:macro name="nub" params="x z s lui:=0">
+    <visual><origin xyz="${x} ${s*(0.012+lui)} ${z}"/><geometry><sphere radius="0.012"/></geometry><material name="rubber"/></visual>
+    <collision><origin xyz="${x} ${s*(0.012+lui)} ${z}"/><geometry><sphere radius="0.012"/></geometry></collision>
+  </xacro:macro>
+  <!-- Ngon kep: goc link = tam dia xoay, mat trong cua dia nam tai y=0 -->
+  <xacro:macro name="finger" params="side s idx didx">
+    <link name="${p}${side}_finger">
+      <xacro:box_inertial m="0.45" x="0.10" y="0.02" z="${arm_h}" oxyz="-0.05 ${s*0.02} ${arm_h/2}"/>
+      <!-- tam dung -->
+      <xacro:property name="top_z" value="${max(arm_h+0.005, 0.262)}"/>
+      <!-- BR: mep duoi ngan lai de khong cham thanh nia cua TR luc nhan bong (cham thi kep bi ke, bong tut khoi tay) -->
+      <xacro:property name="bot_z" value="${-0.045 if arm_h > 0.35 else -0.022}"/>
+      <xacro:vbox x="0.09" y="0.012" z="${top_z-bot_z}" oxyz="0 ${s*(disc_t+0.010)} ${(top_z+bot_z)/2}" mat="${tool_color}"/>
+      <xacro:cbox x="0.09" y="0.012" z="${top_z-bot_z}" oxyz="0 ${s*(disc_t+0.008)} ${(top_z+bot_z)/2}"/>
+      <!-- dem tren: chi ngon trai (mat chuan). Ben phai la khau right_upper ep doc lap -->
+      <xacro:if value="${side=='left'}">
+        <xacro:vbox x="0.09" y="${disc_t}" z="${top_z-0.155}" oxyz="0 ${s*disc_t/2} ${(top_z+0.145)/2}" mat="rubber"/>
+        <!-- num thu ba cao hon: ba diem tua, khoi tren khong lat nghieng quanh hai num duoi -->
+        <xacro:nub x="0" z="${0.270 if arm_h > 0.35 else 0.250}" s="${s}"/>
+        <xacro:nub x="0.038" z="0.215" s="${s}"/>
+        <xacro:nub x="-0.038" z="0.215" s="${s}"/>
+        <xacro:if value="${arm_h > 0.35}"><xacro:nub x="0" z="0.34" s="${s}"/></xacro:if>
+      </xacro:if>
+      <!-- tay ngang -->
+      <xacro:vbox x="0.24" y="0.016" z="0.04" oxyz="-0.12 ${s*(disc_t+0.008)} ${arm_h-0.02}" mat="steel"/>
+      <xacro:cbox x="0.24" y="0.016" z="0.04" oxyz="-0.12 ${s*(disc_t+0.008)} ${arm_h-0.02}"/>
+    </link>
+    <joint name="${p}${side}_finger_joint" type="prismatic"><parent link="${p}slider"/><child link="${p}${side}_finger"/>
+      <origin xyz="0 ${s*0.15} 0"/><axis xyz="0 ${s} 0"/><limit lower="-0.125" upper="0.105" effort="${500 if side=='left' else 100}" velocity="1.0"/></joint>
+    <gazebo reference="${p}${side}_finger"><mu1>${pad_mu}</mu1><mu2>${pad_mu}</mu2></gazebo>
+    <xacro:pos_ctrl joint="${p}${side}_finger_joint" idx="${idx}" vmax="0.6"/>
+    <link name="${p}${side}_disc">
+      <xacro:box_inertial m="0.12" x="0.09" y="0.02" z="0.09"/>
+      <visual><origin xyz="0 ${s*disc_t/2} 0" rpy="1.5707963 0 0"/><geometry><cylinder radius="0.05" length="${disc_t}"/></geometry><material name="rubber"/></visual>
+      <!-- Kep tinh dinh: ben trai 3 num, ben phai 1 num dung trong tam tam giac. 3 doi 3 la sieu tinh: bo giai va cham
+           co the don het luc vao mot cap num doi nhau, khi do khoi quay tu do quanh cap do -->
+      <xacro:if value="${side=='left'}">
+        <xacro:nub x="0.036" z="-0.014" s="${s}"/>
+        <xacro:nub x="-0.036" z="-0.014" s="${s}"/>
+        <xacro:nub x="0" z="0.042" s="${s}"/>
+      </xacro:if>
+      <xacro:if value="${side=='right'}"><xacro:nub x="0" z="0.0047" s="${s}"/></xacro:if>
+      <!-- BR: ba num phu lui vao 2.5 mm: khoi phang chi cham num giua (van tinh dinh), qua bong tron thi lun vao long ba num nen kho tuot.
+           Ban thu cong_cu/ban_thu_kep.py, lenh tay tre 20% so nhip: qua mot chu trinh mang bong 28/32 -> 32/32 -->
+      <xacro:if value="${side=='right' and arm_h &lt; 0.35}">
+        <xacro:nub x="0" z="-0.0426" s="${s}" lui="0.0025"/>
+        <xacro:nub x="0.039" z="0.0249" s="${s}" lui="0.0025"/>
+        <xacro:nub x="-0.039" z="0.0249" s="${s}" lui="0.0025"/>
+      </xacro:if>
+    </link>
+    <joint name="${p}${side}_disc_joint" type="continuous"><parent link="${p}${side}_finger"/><child link="${p}${side}_disc"/>
+      <axis xyz="0 1 0"/><limit effort="15" velocity="12"/></joint>
+    <gazebo reference="${p}${side}_disc"><mu1>${pad_mu}</mu1><mu2>${pad_mu}</mu2></gazebo>
+    <xacro:pos_ctrl joint="${p}${side}_disc_joint" idx="${didx}" vmax="8.0"/>
+  </xacro:macro>
+
+  <!-- Nia do bong Mustika (chi TR): moi ngon 2 num TRON nam duoi tam bong. Bong nam trong 4 num nhu trong noi, khong bi kep,
+       nen rut khoi mieng tru duoc (kep chat hai ben thi bong bi nem cung trong mieng tru).
+       Nia GAP: goc 0 = gap thang xuong sat truoc tam ngon (luc gap khoi khong tho ra, xe vuon het tay van duoi 1400 mm - luat 11.6),
+       goc -pi/2 = cho ra truoc, chi khi lay bong. -->
+  <xacro:macro name="fork" params="side s">
+    <link name="${p}${side}_fork">
+      <xacro:box_inertial m="0.08" x="0.02" y="0.01" z="0.18" oxyz="0 ${s*0.020} -0.09"/>
+      <xacro:vbox x="0.016" y="0.010" z="0.186" oxyz="0 ${s*0.028} -0.093" mat="steel"/>
+      <xacro:fnub x="0" z="-0.0775" s="${s}"/>
+      <xacro:fnub x="0" z="-0.1775" s="${s}"/>
+    </link>
+    <joint name="${p}${side}_fork_joint" type="revolute"><parent link="${p}${side}_finger"/><child link="${p}${side}_fork"/>
+      <origin xyz="0.060 0 0.15"/><axis xyz="0 1 0"/><limit lower="-1.65" upper="0.05" effort="15" velocity="5"/></joint>
+    <gazebo reference="${p}${side}_fork"><mu1>0.0</mu1><mu2>0.0</mu2></gazebo>
+    <xacro:pos_ctrl joint="${p}${side}_fork_joint" idx="11" vmax="4.0"/>
+  </xacro:macro>
+  <xacro:macro name="fnub" params="x z s">
+    <visual><origin xyz="${x} ${s*0.018} ${z}"/><geometry><sphere radius="0.008"/></geometry><material name="steel"/></visual>
+    <collision><origin xyz="${x} ${s*0.018} ${z}"/><geometry><sphere radius="0.008"/></geometry></collision>
+  </xacro:macro>
+
+  <!-- Dem tren ben phai: truot doc lap, luc ep rieng => moi khoi trong cot deu duoc kep du luc -->
+  <xacro:macro name="upper_pad" params="idx">
+    <link name="${p}right_upper">
+      <xacro:box_inertial m="0.35" x="0.10" y="0.02" z="0.12" oxyz="-0.05 -0.02 0.24"/>
+      <xacro:vbox x="0.09" y="${disc_t}" z="${max(arm_h, 0.262)-0.165}" oxyz="0 ${-disc_t/2} ${(max(arm_h, 0.262)+0.165)/2}" mat="rubber"/>
+      <xacro:nub x="0" z="${0.2333 if arm_h > 0.35 else 0.2267}" s="-1"/>
+      <xacro:vbox x="0.02" y="0.010" z="${arm_h-0.17}" oxyz="-0.035 -0.016 ${(arm_h+0.19)/2}" mat="${tool_color}"/>
+      <xacro:vbox x="0.24" y="0.012" z="0.02" oxyz="-0.12 -0.036 ${arm_h-0.02}" mat="steel"/>
+      <xacro:if value="${arm_h > 0.35}"><xacro:nub x="0" z="0.34" s="-1"/></xacro:if>
+    </link>
+    <joint name="${p}right_upper_joint" type="prismatic"><parent link="${p}slider"/><child link="${p}right_upper"/>
+      <origin xyz="0 -0.15 0"/><axis xyz="0 -1 0"/><limit lower="-0.125" upper="0.105" effort="100" velocity="1.0"/></joint>
+    <gazebo reference="${p}right_upper"><mu1>${pad_mu}</mu1><mu2>${pad_mu}</mu2></gazebo>
+    <xacro:pos_ctrl joint="${p}right_upper_joint" idx="${idx}" vmax="0.6"/>
+  </xacro:macro>
+
+  <xacro:macro name="robocon_robot" params="p ns team role sensors fork:=false">
+    <xacro:property name="arm_h" value="${0.40 if role=='TR' else 0.235}" scope="global"/>
+    <!-- TR xoay khoi Sky bang dia nen can bam manh; BR chi giu yen, ma sat vua phai thi khoi it troi trong tay -->
+    <xacro:property name="pad_mu" value="${4.0 if role=='TR' else 1.0}" scope="global"/>
+    <xacro:property name="lift_max" value="${0.72 if role=='TR' else 0.88}" scope="global"/>
+    <xacro:property name="tool_color" value="${'orange' if role=='TR' else 'green'}" scope="global"/>
+    <material name="red"><color rgba="0.85 0.08 0.08 1"/></material>
+    <material name="blue"><color rgba="0.08 0.20 0.85 1"/></material>
+    <material name="black"><color rgba="0.05 0.05 0.05 1"/></material>
+    <material name="rubber"><color rgba="0.12 0.12 0.14 1"/></material>
+    <material name="steel"><color rgba="0.70 0.72 0.75 1"/></material>
+    <material name="orange"><color rgba="1.0 0.50 0.05 1"/></material>
+    <material name="green"><color rgba="0.10 0.70 0.35 1"/></material>
+
+    <link name="${p}base_link">
+      <!-- pin dat phia sau de can bang voi tay gap: trong tam gan tam khung -->
+      <xacro:box_inertial m="13.0" x="0.55" y="0.45" z="0.14" oxyz="-0.05 0 0.09"/>
+      <xacro:vbox x="${chassis_l}" y="${chassis_w}" z="${chassis_h}" oxyz="0 0 ${chassis_z0+chassis_h/2}" mat="${team}"/>
+      <xacro:cbox x="${chassis_l}" y="${chassis_w}" z="${chassis_h}" oxyz="0 0 ${chassis_z0+chassis_h/2}"/>
+      <xacro:vbox x="0.20" y="0.30" z="0.08" oxyz="-0.18 0 ${chassis_z0+chassis_h+0.04}" mat="black"/>
+      <!-- cot nang -->
+      <xacro:vbox x="0.04" y="0.04" z="0.52" oxyz="-0.20 0.20 0.42" mat="steel"/>
+      <xacro:vbox x="0.04" y="0.04" z="0.52" oxyz="-0.20 -0.20 0.42" mat="steel"/>
+    </link>
+    <xacro:axle i="1" x="${axle_x1}" fl="1 -1 0" fr="1 1 0" pivot="true"/>
+    <xacro:axle i="2" x="${axle_x2}" fl="1 -1 0" fr="1 1 0" pivot="true"/>
+    <xacro:axle i="3" x="${-axle_x2}" fl="1 1 0" fr="1 -1 0" pivot="false"/>
+    <xacro:axle i="4" x="${-axle_x1}" fl="1 1 0" fr="1 -1 0" pivot="false"/>
+
+    <!-- lift=0 <=> tam dia cao 0.21 so voi goc base_link (the xuat phat, ngon nam tren mat khung) -->
+    <link name="${p}carriage">
+      <xacro:box_inertial m="1.0" x="0.05" y="0.42" z="0.06" oxyz="-0.20 0 ${arm_h-0.02}"/>
+      <xacro:vbox x="0.05" y="0.44" z="0.05" oxyz="-0.20 0 ${arm_h-0.02}" mat="steel"/>
+      <xacro:vbox x="0.54" y="0.02" z="0.03" oxyz="0.05 0.175 ${arm_h-0.02}" mat="black"/>
+      <xacro:vbox x="0.54" y="0.02" z="0.03" oxyz="0.05 -0.175 ${arm_h-0.02}" mat="black"/>
+    </link>
+    <joint name="${p}lift_joint" type="prismatic"><parent link="${p}base_link"/><child link="${p}carriage"/>
+      <origin xyz="0 0 0.21"/><axis xyz="0 0 1"/><limit lower="-0.16" upper="${lift_max-0.14+0.005}" effort="400" velocity="2.5"/></joint>
+    <xacro:pos_ctrl joint="${p}lift_joint" idx="4" vmax="2.0"/>
+    <!-- slide: 0 = thu ve tren khung, 0.55 = vuon het -->
+    <link name="${p}slider">
+      <xacro:box_inertial m="0.8" x="0.04" y="0.42" z="0.04" oxyz="-0.24 0 ${arm_h-0.02}"/>
+      <xacro:vbox x="0.03" y="0.46" z="0.04" oxyz="-0.245 0 ${arm_h-0.02}" mat="${tool_color}"/>
+      <xacro:vbox x="0.21" y="0.02" z="0.02" oxyz="-0.345 0.15 ${arm_h-0.02}" mat="steel"/>
+      <xacro:vbox x="0.21" y="0.02" z="0.02" oxyz="-0.345 -0.15 ${arm_h-0.02}" mat="steel"/>
+    </link>
+    <joint name="${p}slide_joint" type="prismatic"><parent link="${p}carriage"/><child link="${p}slider"/>
+      <origin xyz="0.10 0 0"/><axis xyz="1 0 0"/><limit lower="-0.01" upper="0.77" effort="300" velocity="2.5"/></joint>
+    <xacro:pos_ctrl joint="${p}slide_joint" idx="5" vmax="2.0"/>
+    <xacro:finger side="left" s="1" idx="6" didx="8"/>
+    <xacro:finger side="right" s="-1" idx="7" didx="9"/>
+    <xacro:upper_pad idx="10"/>
+    <xacro:if value="${role=='TR' and str(fork).lower()=='true'}">
+      <xacro:fork side="left" s="1"/>
+      <xacro:fork side="right" s="-1"/>
+    </xacro:if>
+
+    <!-- Cam bien (sensors:=false chi bo phan mo phong cam bien, co khi giu nguyen):
+         - lidar 3D truoc cot phai, cao 0.66 m: nhin qua dau khoi Earth xep mot lop, thay san, rao, mep san, khoi, thap va robot khac.
+           /NS/scan (LaserScan, dung ten nhu robot mau) va /NS/scan/points (dam may diem).
+         - camera truoc cot trai, goc rong: doc mau khoi Sky. /NS/camera/image
+         - IMU trong than: goc nghieng, toc do xoay. /NS/imu -->
+    <link name="${p}laser_link">
+      <xacro:box_inertial m="0.1" x="0.07" y="0.07" z="0.05"/>
+      <visual><geometry><cylinder radius="0.035" length="0.05"/></geometry><material name="black"/></visual>
+      <xacro:vbox x="0.10" y="0.015" z="0.015" oxyz="-0.05 0.05 -0.04" mat="steel"/>
+    </link>
+    <joint name="${p}laser_fixed" type="fixed"><parent link="${p}base_link"/><child link="${p}laser_link"/><origin xyz="${lidar_x} ${lidar_y} ${lidar_z}"/></joint>
+    <link name="${p}camera_link">
+      <xacro:box_inertial m="0.1" x="0.06" y="0.04" z="0.035"/>
+      <xacro:vbox x="0.04" y="0.04" z="0.035" oxyz="-0.02 0 0" mat="black"/>
+      <xacro:vbox x="0.10" y="0.015" z="0.015" oxyz="-0.06 -0.04 -0.02" mat="steel"/>
+    </link>
+    <joint name="${p}camera_fixed" type="fixed"><parent link="${p}base_link"/><child link="${p}camera_link"/><origin xyz="-0.12 0.28 0.66" rpy="0 0.20 0"/></joint>
+    <xacro:if value="${str(sensors).lower()=='true'}">
+      <gazebo reference="${p}laser_link"><sensor name="lidar" type="gpu_lidar">
+        <always_on>true</always_on><visualize>false</visualize><update_rate>${lidar_hz}</update_rate>
+        <topic>/${ns}/scan</topic><frame_id>${p}laser_link</frame_id>
+        <lidar><scan><horizontal><samples>${lidar_n}</samples><resolution>1</resolution><min_angle>-3.14159265</min_angle><max_angle>${3.14159265-2*3.14159265/lidar_n}</max_angle></horizontal>
+          <vertical><samples>${lidar_m}</samples><resolution>1</resolution><min_angle>${lidar_v0}</min_angle><max_angle>${lidar_v1}</max_angle></vertical></scan>
+          <range><min>0.08</min><max>14.0</max><resolution>0.001</resolution></range>
+          <noise><type>gaussian</type><mean>0</mean><stddev>0.005</stddev></noise></lidar>
+      </sensor></gazebo>
+      <gazebo reference="${p}camera_link"><sensor name="front_camera" type="camera">
+        <always_on>true</always_on><visualize>false</visualize><update_rate>5</update_rate>
+        <topic>/${ns}/camera/image</topic><frame_id>${p}camera_link</frame_id>
+        <camera><horizontal_fov>1.6</horizontal_fov><image><width>640</width><height>480</height><format>R8G8B8</format></image><clip><near>0.05</near><far>20.0</far></clip></camera>
+      </sensor></gazebo>
+      <gazebo reference="${p}base_link"><sensor name="imu" type="imu">
+        <always_on>true</always_on><update_rate>100</update_rate><topic>/${ns}/imu</topic><frame_id>${p}base_link</frame_id>
+        <!-- nhieu va do lech cua IMU MEMS thuong: khong co nhieu thi tich phan IMU trong mo phong ra dung toa do that -->
+        <imu><angular_velocity><xacro:imu_noise a="x" s="0.0017" b="0.003"/><xacro:imu_noise a="y" s="0.0017" b="0.003"/><xacro:imu_noise a="z" s="0.0017" b="0.003"/></angular_velocity>
+          <linear_acceleration><xacro:imu_noise a="x" s="0.02" b="0.05"/><xacro:imu_noise a="y" s="0.02" b="0.05"/><xacro:imu_noise a="z" s="0.02" b="0.05"/></linear_acceleration></imu>
+      </sensor></gazebo>
+      <gazebo><plugin filename="gz-sim-imu-system" name="gz::sim::systems::Imu"/></gazebo>
+    </xacro:if>
+
+    <!-- odometry + joint state -->
+    <gazebo><plugin filename="gz-sim-odometry-publisher-system" name="gz::sim::systems::OdometryPublisher">
+      <odom_frame>${ns}/odom</odom_frame><robot_base_frame>${p}base_link</robot_base_frame>
+      <odom_publish_frequency>100</odom_publish_frequency><dimensions>3</dimensions><odom_topic>/${ns}/odom</odom_topic></plugin></gazebo>
+    <gazebo><plugin filename="gz-sim-joint-state-publisher-system" name="gz::sim::systems::JointStatePublisher">
+      <topic>/${ns}/joint_states</topic></plugin></gazebo>
+  </xacro:macro>
+</robot>

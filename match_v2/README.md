@@ -1,0 +1,40 @@
+# Robocon 2027 match with the 8-wheel robots (TR + BR)
+
+The original package was written by a team member ([`README_original.md`](README_original.md)). This version runs on ROS 2 Jazzy and was changed to follow the rules.
+
+## Run
+```bash
+bash chay.sh red                     # red team, with the Gazebo window (or: blue; nothing = both teams)
+KHONG_CUA_SO=1 bash chay.sh red      # no window, exits by itself
+QUAY=1 bash chay.sh red              # record the match as a video
+TOC_DO=0.6 bash chay.sh red          # simulate at 0.6 of real time (slow or busy computer)
+bash cong_cu/loat.sh NAME red red blue "red blue"   # several matches in a row, summary in ket_qua/NAME/tong_ket.txt
+python3 -m pytest -q tests           # tests without Gazebo
+```
+Requires: ROS 2 Jazzy, Gazebo Sim 8, `ros_gz`, `actuator_msgs`, `rmw_cyclonedds_cpp`, OpenCV, NumPy.
+
+## Sensors
+- 3D LiDAR, 40 layers × 640 rays, 12.5 Hz: localisation on the field map, positions of blocks and other robots.
+- Ordinary colour camera, 640 × 480, 5 Hz, **no depth image**: block colour, upper face of Sky Blocks, Mustika ball.
+- 100 Hz IMU and joint angles.
+
+The robots do not read true positions from Gazebo; only the referee and the evaluation tools do.
+
+## Image processing (`camera.py`)
+1. Gaussian filter, conversion to HSV, red / blue / yellow thresholds, morphological opening and closing.
+2. The LiDAR gives the block position → project the 4 corners of the block face into the image → a homography rectifies the face to a square front view.
+3. Compare the centroids of the red and blue halves → direction of our own half; several images vote.
+4. Mustika ball: when the LiDAR sees only a few points, the camera must confirm yellow at that exact place.
+
+## Changes from the original package
+| Problem | Fix |
+|---|---|
+| Robot up to 1457 mm tall (rule: 1200) | `size.py`: the arm lowers itself while the legs extend, looking ahead along the trajectory; BR fingers 23 mm shorter |
+| Regrasping the second Sky Block at 1.0 m made the robot too tall | BR carries one block per trip |
+| Colour read from a few pixels | the image processing chain above |
+| TR scraped the wall and tipped over on the stairs | return to the centre line before the first step |
+| L2 columns placed off-centre, close to leaving the cell | placement point moved to the cell centre |
+| The referee did not check dimensions | the referee measures length / width / height from the joint angles and reports violations |
+| Match timer followed real time, so a slow computer cut the match short | the timer follows simulation time |
+
+The height counts the robot only, not the block it holds (rules 11.6 and 11.7 say "the dimensions of TR/BR").

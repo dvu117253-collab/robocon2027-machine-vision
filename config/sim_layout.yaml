@@ -1,0 +1,18 @@
+# Local Gazebo overlay only. Keep the competition package's original spawn intact.
+# Original arena mesh outer bounds in world coordinates, metres. Odom origin is the spawn.
+floor_half_extent: 5.525
+original_rim_height: 0.10
+# LiDAR cannot see the low rim. Extra margin for the simulation test (not a scan).
+floor_goal_margin: 0.85
+floor_abort_margin: 0.78
+# Mapping test spawns are deliberately NOT match start positions.
+robot1_spawn: [-4.35, -4.35, 0.0]  # x, y, yaw (rad)
+robot2_spawn: [4.5, -5.0, 0.0]
+# Mesh-measured Start/Retry zones, world x/y bounds in metres.
+# Both compact robots use the inner box of their respective simulated team.
+competition:
+  robot1_spawn: [-4.3300, -5.1698, 1.5707963267948966]
+  robot2_spawn: [4.3300, -5.1698, 1.5707963267948966]
+  robot1_zone: [-4.6798, -3.9802, -5.4896, -4.7900]
+  robot2_zone: [3.9802, 4.6798, -5.4896, -4.7900]
+

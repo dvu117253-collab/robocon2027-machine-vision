@@ -1,0 +1,39 @@
+# Mapping-only configuration for robot1.
+/robot1/slam_eval:
+  ros__parameters:
+    use_sim_time: true
+    use_lifecycle_manager: false
+    mode: mapping
+    solver_plugin: solver_plugins::CeresSolver
+    ceres_linear_solver: SPARSE_NORMAL_CHOLESKY
+    ceres_preconditioner: SCHUR_JACOBI
+    ceres_trust_strategy: LEVENBERG_MARQUARDT
+    ceres_dogleg_type: TRADITIONAL_DOGLEG
+    ceres_loss_function: None
+    map_frame: robot1/slam_eval_map
+    odom_frame: robot1/odom
+    base_frame: robot1/base_footprint
+    scan_topic: /robot1/scan
+    resolution: 0.05
+    min_laser_range: 0.10
+    # Use real returns only. The original low rim lies below the scan plane;
+    # do not turn +Inf into artificial feature points for scan matching.
+    max_laser_range: 11.9
+    # Karto classifies a cell if pass_count > min_pass_through. For noise-free
+    # Gazebo scans, one observed ray is enough; unobserved cells stay unknown.
+    min_pass_through: 0
+    occupancy_threshold: 0.1
+    minimum_time_interval: 0.15
+    transform_publish_period: 0.02
+    map_update_interval: 2.0
+    transform_timeout: 0.5
+    tf_buffer_duration: 30.0
+    throttle_scans: 1
+    scan_queue_size: 1
+    minimum_travel_distance: 0.10
+    minimum_travel_heading: 0.10
+    use_scan_matching: true
+    use_scan_barycenter: true
+    do_loop_closing: true
+    enable_interactive_mode: true
+

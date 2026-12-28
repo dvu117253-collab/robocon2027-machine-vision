@@ -1,0 +1,20 @@
+# run outputs, logs and build files: large, and they contain local machine paths
+runs/
+**/ket_qua/
+**/results_v2/
+**/build/
+**/install/
+**/log/
+moc_ma_nguon/
+.bien_dich.log
+.build.log
+__pycache__/
+*.pyc
+.pytest_cache/
+.vscode/
+*.mp4
+*.docx
+# secrets
+.env
+*.pem
+*.key
